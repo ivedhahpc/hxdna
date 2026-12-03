@@ -86,7 +86,7 @@ type TriageResponse struct {
 	// Metrics is optional — the observability numbers this triage worker considers worth
 	// graphing, in a shape it defines itself (name, kind, value, labels). The control plane
 	// never reads or interprets this; it only relays it, opaque, to whichever worker a
-	// ServiceAgent has configured as its Metrics Worker (see
+	// ServiceBroker has configured as its Metrics Worker (see
 	// docs/architecture/observability-metrics.md in the docs repo). Only the worker that
 	// produced Evidence in the first place is ever expected to know what's worth reporting
 	// out of it — that's a domain judgment the control plane and every other worker must
@@ -95,7 +95,7 @@ type TriageResponse struct {
 }
 
 // PlaybookContract is the Playbook pipeline's contract, alongside TriageContract/
-// ResolverContract (Service Agent), Commands with Kind "ask" (Ask), LookupContract (Lookup),
+// ResolverContract (Service Broker), Commands with Kind "ask" (Ask), LookupContract (Lookup),
 // DiagnoseContract (Diagnose) and AlertContract (Alerts).
 //
 // Every playbook step acts on exactly one device: the control plane sends it as

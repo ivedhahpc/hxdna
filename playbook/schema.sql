@@ -4,7 +4,7 @@
 --   organization_id      -> its organizations table   (ON DELETE CASCADE)
 --   created_by / executed_by -> its users table       (ON DELETE SET NULL)
 --   playbook_steps.worker_id -> its workers table     (ON DELETE CASCADE)
--- and any extra columns its own step types need (HelixOps: sor_config_id, agent_rule_log_id,
+-- and any extra columns its own step types need (HelixOps: sor_config_id, ticket_id,
 -- created_ticket_*, offer_in_chat …), which its Store reads into Ext.
 --
 -- step_type has no CHECK: an app registers its own step types, and the engine rejects an unknown

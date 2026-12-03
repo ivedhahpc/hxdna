@@ -73,7 +73,7 @@ could take the device while it is still acting.
 
 | Version | Change |
 |---|---|
-| 1 | First: `playbooks`, `playbook_steps`, `playbook_runs`, `playbook_run_steps` as HelixOps has them, without its ticket columns (`sor_config_id`, `agent_rule_log_id`, `created_ticket_*`, `offer_in_chat`, `require_typed_confirm`) and without a `step_type` CHECK (apps register their own types). |
+| 1 | First: `playbooks`, `playbook_steps`, `playbook_runs`, `playbook_run_steps` as HelixOps has them, without its ticket columns (`sor_config_id`, `ticket_id`, `created_ticket_*`, `offer_in_chat`, `require_typed_confirm`) and without a `step_type` CHECK (apps register their own types). |
 
 ## Versions
 
