@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -19,7 +20,8 @@ import (
 //
 // The console owns tickets: an app may see the ticket a request is about (Context.Ticket), but never
 // writes to the ticketing system — what it reports goes back through the console. A request carries
-// a request ID, a capability, its inputs and plain facts. The app answers at once (accepted or rejected), may send updates, and ends
+// a request ID, a capability, the resource it's about (when the console knows it), any inputs, and
+// plain facts with the ticket. The app answers at once (accepted or rejected), may send updates, and ends
 // with exactly one result of four fixed kinds. The four kinds never grow: a new situation is a new
 // capability (app side) or a new outcome → playbook mapping (console side).
 
@@ -144,7 +146,12 @@ type AppRequestContext struct {
 	Ticket *AppRequestTicket `json:"ticket,omitempty"`
 }
 
-// AppRequestTicket is the ticket an app request is about, as people know it.
+// AppRequestTicket is the ticket an app request is about, as the ticketing system holds it. The app
+// reads it and makes its own sense of it — the console doesn't interpret the ticket for the app.
+//
+// Every field is the ticketing system's own text, as-is: Status "Open" on one system is "New" on
+// another, Priority "High" here is "2 - High" there. Show it or read it; don't compare it against a
+// fixed list. Each is "" (or nil) when the ticketing system doesn't have it or it couldn't be read.
 type AppRequestTicket struct {
 	// Number is the ticket's number in the ticketing system, e.g. "48213".
 	Number string `json:"number"`
@@ -156,6 +163,31 @@ type AppRequestTicket struct {
 	// request reads (an order's lines, say). At most TicketDescriptionMax bytes: the console cuts a
 	// longer one (TicketDescription). Empty from a console before v1.22.
 	Description string `json:"description,omitempty"`
+
+	// Fields every ticketing system has (v1.28+).
+
+	// Status is where the ticket stands in the ticketing system, e.g. "Open".
+	Status string `json:"status,omitempty"`
+	// Priority is how urgent the ticketing system says it is, e.g. "High".
+	Priority string `json:"priority,omitempty"`
+	// Requester is who raised it — their name.
+	Requester string `json:"requester,omitempty"`
+	// Assignee is who is working it — their name; empty when nobody is.
+	Assignee string `json:"assignee,omitempty"`
+	// Opened is when the ticket was raised.
+	Opened *time.Time `json:"opened,omitempty"`
+	// Updated is when the ticket last changed.
+	Updated *time.Time `json:"updated,omitempty"`
+
+	// Fields most ticketing systems have in some form, each named and filled its own way (v1.28+):
+	// plain facts for the app to interpret.
+
+	// Customer is who the ticket is for — the ticketing system's customer, company or organization.
+	Customer string `json:"customer,omitempty"`
+	// Category is how the ticketing system files it, e.g. "Virtual Machines".
+	Category string `json:"category,omitempty"`
+	// Type is the ticketing system's kind of ticket, e.g. "Incident" or "Service Request".
+	Type string `json:"type,omitempty"`
 }
 
 // TicketDescriptionMax is the most of a ticket's description a request carries.
@@ -175,13 +207,34 @@ func TicketDescription(s string) string {
 	return s[:cut] + more
 }
 
+// MaxAppResourceLen bounds a resource name, on a request or a result — in characters.
+const MaxAppResourceLen = 255
+
+// validResource checks a resource name: at most MaxAppResourceLen characters, and no control
+// characters (it becomes the ticket's resource, shown in messages and used as a lock key).
+func validResource(r string) error {
+	if utf8.RuneCountInString(r) > MaxAppResourceLen {
+		return fmt.Errorf("resource is at most %d characters", MaxAppResourceLen)
+	}
+	if strings.ContainsFunc(r, unicode.IsControl) {
+		return errors.New("resource has a control character (a newline, a tab…)")
+	}
+	return nil
+}
+
 // AppRequest is one piece of work the console sends an app (POST {app}/requests).
 type AppRequest struct {
-	RequestID      string            `json:"request_id"`
-	OrganizationID string            `json:"organization_id"`
-	Capability     string            `json:"capability"`
-	Inputs         map[string]string `json:"inputs,omitempty"`
-	Context        AppRequestContext `json:"context"`
+	RequestID      string `json:"request_id"`
+	OrganizationID string `json:"organization_id"`
+	Capability     string `json:"capability"`
+	// Resource is the thing the request is about — a machine, an order, an account — as the console
+	// knows it (v1.28+): from its ticket rule, or the playbook run that asked. Empty when the console
+	// doesn't know: the app names it from the ticket, and says so in its result (Resource).
+	Resource string `json:"resource,omitempty"`
+	// Inputs are values an Ask an app playbook step sends, for the inputs the capability declares.
+	// Triage by app sends none: the ticket (Context.Ticket) and Resource are the whole request.
+	Inputs  map[string]string `json:"inputs,omitempty"`
+	Context AppRequestContext `json:"context"`
 	// ReplyBy is when the request counts as overdue without an update or result.
 	ReplyBy time.Time `json:"reply_by"`
 }
@@ -199,10 +252,10 @@ func (r AppRequest) Validate() error {
 	case r.ReplyBy.IsZero():
 		return errors.New("reply_by is required")
 	}
-	return nil
+	return validResource(r.Resource)
 }
 
-// AppRequestUpdate is a progress note from the app (POST /console/requests/{id}/updates). The console
+// AppRequestUpdate is a progress note from the app (POST /console/work-requests/{id}/updates). The console
 // posts it on the ticket.
 type AppRequestUpdate struct {
 	Text string `json:"text"`
@@ -223,13 +276,18 @@ func (u AppRequestUpdate) Validate() error {
 	return nil
 }
 
-// AppRequestResult is how a request ended (POST /console/requests/{id}/result) — exactly one per
+// AppRequestResult is how a request ended (POST /console/work-requests/{id}/result) — exactly one per
 // request.
 type AppRequestResult struct {
 	Kind AppResultKind `json:"kind"`
 	// Outcome is what a diagnosed result recommends — one of the capability's Outcomes. Empty for
 	// every other kind.
 	Outcome string `json:"outcome,omitempty"`
+	// Resource is the thing the app found the request is about (v1.28+) — the request's Resource
+	// confirmed, corrected, or named from the ticket when the request had none. The console makes it
+	// the ticket's resource: what its playbooks then act on. Empty leaves the ticket's as it was, and
+	// so does a rejected result — the request wasn't this app's, so its resource isn't taken.
+	Resource string `json:"resource,omitempty"`
 	// Evidence is what the app found or changed, for people and later playbook steps.
 	Evidence json.RawMessage `json:"evidence,omitempty"`
 	// Note is one line in the app's words — required for needs_human and rejected.
@@ -253,6 +311,9 @@ func (r AppRequestResult) Validate(capability *AppCapability) error {
 	}
 	if (r.Kind == AppResultNeedsHuman || r.Kind == AppResultRejected) && strings.TrimSpace(r.Note) == "" {
 		return fmt.Errorf("a %s result needs a note saying why", r.Kind)
+	}
+	if err := validResource(r.Resource); err != nil {
+		return err
 	}
 	if len(r.Evidence) > MaxAppEvidenceLen {
 		return fmt.Errorf("evidence is at most %d KB", MaxAppEvidenceLen>>10)

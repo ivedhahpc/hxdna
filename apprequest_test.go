@@ -183,6 +183,61 @@ func TestAppRequestTicketTitleDescription(t *testing.T) {
 	}
 }
 
+// v1.28: a request carries the resource it's about and the ticket's standard fields; a result can
+// name the resource the app found. All are left out when empty, so older apps and consoles read the
+// same JSON as before.
+func TestAppRequestResourceAndTicketFields(t *testing.T) {
+	opened := time.Date(2026, 12, 3, 9, 14, 0, 0, time.UTC)
+	r := AppRequest{RequestID: "r1", OrganizationID: "o1", Capability: "diagnose_vm", ReplyBy: time.Now(), Resource: "vm-web-07",
+		Context: AppRequestContext{Ticket: &AppRequestTicket{Number: "48213", Status: "Open", Priority: "High",
+			Requester: "Jane Doe", Customer: "Acme AI", Category: "Virtual Machines", Type: "Incident", Opened: &opened}}}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back AppRequest
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	tk := back.Context.Ticket
+	if back.Resource != "vm-web-07" || tk.Status != "Open" || tk.Priority != "High" || tk.Requester != "Jane Doe" ||
+		tk.Customer != "Acme AI" || tk.Category != "Virtual Machines" || tk.Type != "Incident" || tk.Opened == nil || !tk.Opened.Equal(opened) {
+		t.Fatalf("fields lost: %s", b)
+	}
+	b, _ = json.Marshal(AppRequest{Context: AppRequestContext{Ticket: &AppRequestTicket{Number: "1"}}})
+	for _, k := range []string{"resource", "status", "priority", "requester", "assignee", "opened", "updated", "customer", "category", "type"} {
+		if strings.Contains(string(b), `"`+k+`"`) {
+			t.Errorf("empty %s sent: %s", k, b)
+		}
+	}
+
+	r.Resource = strings.Repeat("é", MaxAppResourceLen) // 255 characters, 510 bytes: fits a VARCHAR(255)
+	if err := r.Validate(); err != nil {
+		t.Errorf("255-character resource refused: %v", err)
+	}
+	for _, bad := range []string{strings.Repeat("x", MaxAppResourceLen+1), "vm-web-07\nrm", "vm\tweb"} {
+		r.Resource = bad
+		if r.Validate() == nil {
+			t.Errorf("resource %q accepted on a request", bad)
+		}
+	}
+	res := AppRequestResult{Kind: AppResultNeedsHuman, Note: "why", Resource: strings.Repeat("x", MaxAppResourceLen+1)}
+	if res.Validate(nil) == nil {
+		t.Error("over-long resource accepted on a result")
+	}
+	res.Resource = "vm-web-07\r\n"
+	if res.Validate(nil) == nil {
+		t.Error("resource with a control character accepted on a result")
+	}
+	res.Resource = "vm-web-07"
+	if err := res.Validate(nil); err != nil {
+		t.Errorf("result with a resource refused: %v", err)
+	}
+}
+
 func TestTicketDescription(t *testing.T) {
 	if got := TicketDescription("short"); got != "short" {
 		t.Errorf("short text changed: %q", got)
