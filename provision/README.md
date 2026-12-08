@@ -4,7 +4,7 @@ The provisioning line of business's worker contracts. Its own Go module inside t
 (tags `provision/v0.x.y`), so the common hxdna core never learns provisioning words.
 
 ```
-go get github.com/ivedhahpc/hxdna/provision@v0.2.0
+go get github.com/ivedhahpc/hxdna/provision@v0.3.0
 ```
 
 Design: `docs/architecture/provision-contracts.md` in the hive docs repo.
@@ -17,6 +17,11 @@ Design: `docs/architecture/provision-contracts.md` in the hive docs repo.
   via `SetBuildContract` / `BuildContractOf`.
 - **BuildRequest**: the build's values as params (`Params`, control-plane side) and parsed and
   checked (`ParseBuildRequest`, worker side). Bad values come back `hxdna.Terminal`.
+- **Bootstrap key**: `BootstrapKeyLine` builds the one-time key line Provision puts on a new VM
+  (`bootstrap_key`, installed beside `ssh_keys`): its forced command runs only the script whose SHA-256 it
+  pins, and the line ends with `BootstrapComment(build_id)` so the setup can delete it.
+  `ParseBootstrapKey` is the worker's check. A worker that installs it declares
+  `AbilityBootstrapKey`.
 - **Answers**: `StepResult`, `TaskStatus`, `InstanceStatus`, and `VMDetails` for the common
   Inventory contract (`hxdna.InventoryItem.Details`).
 - **Build label**: `BuildLabel(id)` is written onto every machine a build makes; `BuildIDFrom`

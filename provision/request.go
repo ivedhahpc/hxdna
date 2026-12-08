@@ -27,7 +27,8 @@ const (
 	ParamIPCIDR          = "ip_cidr" // 10.0.0.5/24, or "dhcp"
 	ParamGateway         = "gateway"
 	ParamNameserver      = "nameserver"
-	ParamSSHKeys         = "ssh_keys" // public keys, one per line
+	ParamSSHKeys         = "ssh_keys"      // public keys, one per line
+	ParamBootstrapKey    = "bootstrap_key" // one bootstrap key line (BootstrapKeyLine), added to ssh_keys on the VM
 	ParamHostname        = "hostname"
 	ParamPlatformOptions = "platform_options" // JSON object of string values
 	ParamInstanceID      = "instance_id"
@@ -48,6 +49,7 @@ type BuildRequest struct {
 	Gateway         string            `json:"gateway,omitempty"`
 	Nameserver      string            `json:"nameserver,omitempty"`
 	SSHKeys         []string          `json:"ssh_keys,omitempty"`
+	BootstrapKey    string            `json:"bootstrap_key,omitempty"`
 	Hostname        string            `json:"hostname,omitempty"`
 	PlatformOptions map[string]string `json:"platform_options,omitempty"`
 }
@@ -77,6 +79,7 @@ func (r BuildRequest) Params() map[string]string {
 	set(ParamGateway, r.Gateway)
 	set(ParamNameserver, r.Nameserver)
 	set(ParamSSHKeys, strings.Join(r.SSHKeys, "\n"))
+	set(ParamBootstrapKey, r.BootstrapKey)
 	set(ParamHostname, r.Hostname)
 	if len(r.PlatformOptions) > 0 {
 		b, _ := json.Marshal(r.PlatformOptions)
@@ -143,6 +146,12 @@ func ParseBuildRequest(params map[string]string, acceptedOptions []string) (Buil
 		if r.SSHKeys, err = ParseSSHPublicKeys(p[ParamSSHKeys]); err != nil {
 			return BuildRequest{}, hxdna.Terminal(err)
 		}
+	}
+	if line := strings.TrimSpace(p[ParamBootstrapKey]); line != "" {
+		if err := ParseBootstrapKey(line, r.BuildID); err != nil {
+			return BuildRequest{}, hxdna.Terminal(err)
+		}
+		r.BootstrapKey = line
 	}
 	if p[ParamPlatformOptions] != "" {
 		if err := json.Unmarshal([]byte(p[ParamPlatformOptions]), &r.PlatformOptions); err != nil {

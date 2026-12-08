@@ -38,9 +38,11 @@ const (
 	AbilityReimage  = "reimage"  // reimage_instance (destroys the VM's data)
 	AbilitySnapshot = "snapshot" // snapshot_instance
 	AbilityConsole  = "console"  // a console link (InstanceStatus.ConsoleURL)
+	// AbilityBootstrapKey: configure_instance takes bootstrap_key and puts it on the VM with ssh_keys.
+	AbilityBootstrapKey = "bootstrap_key"
 )
 
-// abilityCommands are the commands optional abilities need; console needs none.
+// abilityCommands are the commands optional abilities need; console and bootstrap_key need none.
 var abilityCommands = map[string]string{
 	AbilityResize:   "resize_instance",
 	AbilityReimage:  "reimage_instance",
@@ -66,7 +68,7 @@ func SetBuildContract(m *hxdna.Manifest, c BuildContract) error {
 		c.Version = BuildContractVersion
 	}
 	for _, a := range c.Optional {
-		if _, ok := abilityCommands[a]; !ok && a != AbilityConsole {
+		if _, ok := abilityCommands[a]; !ok && a != AbilityConsole && a != AbilityBootstrapKey {
 			return fmt.Errorf("provision: unknown optional ability %q", a)
 		}
 	}
