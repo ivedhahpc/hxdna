@@ -1,0 +1,64 @@
+# hxdna/hubapp
+
+An app's side of the **Hub contract** (v1): sign people in through the Hub, keep checking they
+still have access, verify their API tokens, look up people and organizations, decide access
+requests, and report the app's manifest and heartbeat.
+
+```
+go get github.com/ivedhahpc/hxdna/hubapp@v0.1.0
+```
+
+(Tagged `hubapp/v0.x.y` in the hxdna repo.) Standard library only. The contract itself:
+`docs/architecture/hub-contract.md` in the hive docs repo.
+
+## The shape of it
+
+```
+app ──▶ Hub   every call, /hub/v1, Authorization: Bearer <app key>
+Hub ──▶ app   never — only the person's browser, at launch (?code=…)
+```
+
+| You need | Call |
+|---|---|
+| Sign someone in (your launch URL got `?code=`) | `RedeemSignIn` → `Gate.Remember` |
+| On each request: may they still use the app, with which role? | `Gate.Session` (asks the Hub at most every 5 min) |
+| A client sent a personal API token | `Gate.Token` (cached 60 s) |
+| Names for "assigned to", pickers | `People`, `Person` |
+| Organizations that installed you | `Organizations` (`IsHubOperator` = runs this Hub) |
+| Approve / decline / change / remove | `AccessRequests`, `ApproveAccessRequest`, `DeclineAccessRequest`, `SetPersonRole`, `RemovePerson` |
+| Tell the Hub you exist and are up | `go hub.Run(ctx, manifest, opts)` at start |
+
+## Use
+
+```go
+hub, err := hubapp.New(cfg.HubURL, cfg.HubAppKey, hubapp.WithCA(caPEM)) // WithCA only for a private CA
+gate := hub.NewGate()
+go hub.Run(ctx, hubapp.Manifest{Description: "What this app does", Version: version},
+	hubapp.RunOptions{Logf: log.Printf})
+
+// GET /sso-callback?code=…
+signIn, err := hub.RedeemSignIn(r.Context(), code) // ErrUnauthorized: used/expired code
+gate.Remember(signIn)
+// …mint your own session (your own secret, ≤ 8 h) from signIn.Person / .Organization / .Role
+
+// middleware, on every request with a session
+access, _, err := gate.Session(r.Context(), personID, orgID, sessionRole)
+if err != nil || !access.Active {
+	// end the session: the person was removed, or the Hub refused the app key
+}
+// use access.Role, not the session's role — a role change applies at the next check
+
+// a request carrying an API token
+id, err := gate.Token(r.Context(), token) // ErrNotFound: not valid for this app
+```
+
+## Rules it keeps for you
+
+- **5-minute re-check, on use** — no background polling. A person removed in the Hub is cut off
+  within 5 minutes of their next request.
+- **Hub down → keep working.** `Gate.Session` keeps the last answer (or, after a restart, the role
+  the person signed in with) and reports `stale`. A person already removed stays removed.
+- **Tokens wait for the Hub.** A token isn't trusted while the Hub can't be reached — like a new
+  sign-in.
+- **Manifest until accepted, then a heartbeat every minute.** Three missed = **down** on the
+  Hub's Health page.

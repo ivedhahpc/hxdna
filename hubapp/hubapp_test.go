@@ -1,0 +1,262 @@
+package hubapp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+const testKey = "app-key-1"
+
+// fakeHub answers the /hub/v1 calls these tests make, counting them.
+type fakeHub struct {
+	srv       *httptest.Server
+	checks    atomic.Int32
+	verifies  atomic.Int32
+	manifests atomic.Int32
+	beats     atomic.Int32
+	active    atomic.Bool
+	down      atomic.Bool
+	mu        sync.Mutex
+	lastBeat  Heartbeat
+}
+
+func newFakeHub(t *testing.T) *fakeHub {
+	h := &fakeHub{}
+	h.active.Store(true)
+	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.down.Load() {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+testKey {
+			reply(w, http.StatusUnauthorized, "Unauthorized", nil)
+			return
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "POST /hub/v1/sign-ins/redeem":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["code"] != "good" {
+				reply(w, http.StatusUnauthorized, "Unauthorized", nil)
+				return
+			}
+			reply(w, 200, "Success", SignIn{Person: PersonRef{ID: "p1", Name: "Alex", Email: "a@x"}, Organization: OrganizationRef{ID: "o1", Name: "Meridian"}, Role: RoleOperator})
+		case "POST /hub/v1/access/check":
+			h.checks.Add(1)
+			if h.active.Load() {
+				reply(w, 200, "Success", Access{Active: true, Role: RoleAdmin})
+			} else {
+				reply(w, 200, "Success", Access{Active: false})
+			}
+		case "POST /hub/v1/tokens/verify":
+			h.verifies.Add(1)
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["token"] != "hub_good" {
+				reply(w, http.StatusNotFound, "NotFound", nil)
+				return
+			}
+			reply(w, 200, "Success", TokenIdentity{Person: PersonRef{ID: "p1"}, Organization: OrganizationRef{ID: "o1"}, Role: RoleObserver})
+		case "PUT /hub/v1/manifest":
+			h.manifests.Add(1)
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["contract_version"] != ContractVersion {
+				reply(w, http.StatusBadRequest, "BadRequest", nil)
+				return
+			}
+			reply(w, 200, "Success", ManifestResult{ContractVersion: ContractVersion, Permissions: []string{}})
+		case "POST /hub/v1/heartbeat":
+			h.beats.Add(1)
+			var hb Heartbeat
+			_ = json.NewDecoder(r.Body).Decode(&hb)
+			h.mu.Lock()
+			h.lastBeat = hb
+			h.mu.Unlock()
+			reply(w, 200, "Success", nil)
+		case "POST /hub/v1/access-requests/r1/approve":
+			reply(w, http.StatusConflict, "Conflict", nil)
+		default:
+			reply(w, http.StatusNotFound, "NotFound", nil)
+		}
+	}))
+	t.Cleanup(h.srv.Close)
+	return h
+}
+
+func reply(w http.ResponseWriter, status int, code string, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	body := map[string]any{"message": code, "requestId": "req-1", "code": code}
+	if data != nil {
+		body["data"] = data
+	}
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func newClient(t *testing.T, h *fakeHub, key string) *Client {
+	c, err := New(h.srv.URL, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestNewRejectsBadInput(t *testing.T) {
+	if _, err := New("hub.example.com", "k"); err == nil {
+		t.Error("URL without scheme accepted")
+	}
+	if _, err := New("https://hub.example.com", " "); err == nil {
+		t.Error("blank key accepted")
+	}
+	if _, err := New("https://hub.example.com", "k", WithCA([]byte("not a pem"))); err == nil {
+		t.Error("bad CA accepted")
+	}
+}
+
+func TestRedeemAndErrors(t *testing.T) {
+	h := newFakeHub(t)
+	c := newClient(t, h, testKey)
+	ctx := context.Background()
+
+	s, err := c.RedeemSignIn(ctx, "good")
+	if err != nil || s.Person.Name != "Alex" || s.Organization.ID != "o1" || s.Role != RoleOperator {
+		t.Fatalf("redeem: %+v %v", s, err)
+	}
+	if _, err := c.RedeemSignIn(ctx, "used"); !errors.Is(err, ErrUnauthorized) {
+		t.Errorf("bad code: got %v, want ErrUnauthorized", err)
+	}
+	if _, err := newClient(t, h, "wrong").Organizations(ctx); !errors.Is(err, ErrUnauthorized) {
+		t.Errorf("bad key: got %v, want ErrUnauthorized", err)
+	}
+	if _, err := c.ApproveAccessRequest(ctx, "r1", RoleOperator); !errors.Is(err, ErrConflict) {
+		t.Errorf("approve: got %v, want ErrConflict", err)
+	}
+	var he *Error
+	if _, err := c.Person(ctx, "o1", "nobody"); !errors.As(err, &he) || he.RequestID != "req-1" || !errors.Is(err, ErrNotFound) {
+		t.Errorf("person: got %v", err)
+	}
+}
+
+func TestGateSessionChecksEveryFiveMinutes(t *testing.T) {
+	h := newFakeHub(t)
+	g := newClient(t, h, testKey).NewGate()
+	now := time.Now()
+	g.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	g.Remember(&SignIn{Person: PersonRef{ID: "p1"}, Organization: OrganizationRef{ID: "o1"}, Role: RoleOperator})
+	a, stale, err := g.Session(ctx, "p1", "o1", RoleOperator)
+	if err != nil || !a.Active || a.Role != RoleOperator || stale || h.checks.Load() != 0 {
+		t.Fatalf("within 5 min after sign-in: %+v stale=%v err=%v checks=%d", a, stale, err, h.checks.Load())
+	}
+
+	now = now.Add(5*time.Minute + time.Second)
+	a, _, _ = g.Session(ctx, "p1", "o1", RoleOperator)
+	if !a.Active || a.Role != RoleAdmin || h.checks.Load() != 1 {
+		t.Fatalf("after 5 min the Hub's role wins: %+v checks=%d", a, h.checks.Load())
+	}
+
+	h.active.Store(false)
+	now = now.Add(5*time.Minute + time.Second)
+	if a, _, _ = g.Session(ctx, "p1", "o1", RoleOperator); a.Active {
+		t.Fatal("removed person still active")
+	}
+}
+
+func TestGateSessionKeepsWorkingWhileHubDown(t *testing.T) {
+	h := newFakeHub(t)
+	g := newClient(t, h, testKey).NewGate()
+	now := time.Now()
+	g.now = func() time.Time { return now }
+	ctx := context.Background()
+	h.down.Store(true)
+
+	// Never checked (app restarted): trust the session's own role.
+	a, stale, err := g.Session(ctx, "p2", "o1", RoleObserver)
+	if err != nil || !a.Active || a.Role != RoleObserver || !stale {
+		t.Fatalf("no answer yet, Hub down: %+v stale=%v err=%v", a, stale, err)
+	}
+
+	// Last answer was "inactive": the Hub being down doesn't bring access back.
+	h.down.Store(false)
+	h.active.Store(false)
+	now = now.Add(6 * time.Minute)
+	if a, _, _ = g.Session(ctx, "p2", "o1", RoleObserver); a.Active {
+		t.Fatal("expected inactive")
+	}
+	h.down.Store(true)
+	now = now.Add(6 * time.Minute)
+	if a, stale, _ = g.Session(ctx, "p2", "o1", RoleObserver); a.Active || !stale {
+		t.Fatalf("Hub down after a removal: %+v stale=%v", a, stale)
+	}
+}
+
+func TestGateSessionDeniesOnRefusal(t *testing.T) {
+	h := newFakeHub(t)
+	g := newClient(t, h, "wrong").NewGate()
+	if _, _, err := g.Session(context.Background(), "p1", "o1", RoleAdmin); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("got %v, want ErrUnauthorized", err)
+	}
+}
+
+func TestGateTokenCachesSixtySeconds(t *testing.T) {
+	h := newFakeHub(t)
+	g := newClient(t, h, testKey).NewGate()
+	now := time.Now()
+	g.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	for i := 0; i < 3; i++ {
+		if id, err := g.Token(ctx, "hub_good"); err != nil || id.Role != RoleObserver {
+			t.Fatalf("token: %+v %v", id, err)
+		}
+		if _, err := g.Token(ctx, "hub_bad"); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("bad token: %v", err)
+		}
+	}
+	if h.verifies.Load() != 2 {
+		t.Fatalf("verifies = %d, want 2 (one per token)", h.verifies.Load())
+	}
+	now = now.Add(61 * time.Second)
+	h.down.Store(true)
+	if _, err := g.Token(ctx, "hub_good"); err == nil {
+		t.Fatal("a token must not be trusted while the Hub is down")
+	}
+}
+
+func TestRunSendsManifestThenHeartbeats(t *testing.T) {
+	h := newFakeHub(t)
+	c := newClient(t, h, testKey)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		c.Run(ctx, Manifest{Description: "Test app", Version: "1.2.3"}, RunOptions{Every: 20 * time.Millisecond})
+		close(done)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for h.beats.Load() < 3 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+
+	if h.manifests.Load() != 1 {
+		t.Errorf("manifests = %d, want exactly 1 once accepted", h.manifests.Load())
+	}
+	if h.beats.Load() < 3 {
+		t.Errorf("beats = %d, want ≥ 3", h.beats.Load())
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.lastBeat.Status != StatusOK || h.lastBeat.Version != "1.2.3" {
+		t.Errorf("heartbeat = %+v, want ok with the manifest's version", h.lastBeat)
+	}
+}
