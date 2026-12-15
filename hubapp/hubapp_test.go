@@ -238,7 +238,7 @@ func TestRunSendsManifestThenHeartbeats(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		c.Run(ctx, Manifest{Description: "Test app", Version: "1.2.3"}, RunOptions{Every: 20 * time.Millisecond})
+		c.Run(ctx, func() Manifest { return Manifest{Description: "Test app", Version: "1.2.3"} }, RunOptions{Every: 20 * time.Millisecond})
 		close(done)
 	}()
 	deadline := time.Now().Add(2 * time.Second)
@@ -258,5 +258,58 @@ func TestRunSendsManifestThenHeartbeats(t *testing.T) {
 	defer h.mu.Unlock()
 	if h.lastBeat.Status != StatusOK || h.lastBeat.Version != "1.2.3" {
 		t.Errorf("heartbeat = %+v, want ok with the manifest's version", h.lastBeat)
+	}
+}
+
+func TestRunResendsAChangedManifest(t *testing.T) {
+	h := newFakeHub(t)
+	c := newClient(t, h, testKey)
+	var mu sync.Mutex
+	desc := "first"
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		c.Run(ctx, func() Manifest {
+			mu.Lock()
+			defer mu.Unlock()
+			return Manifest{Description: desc, Version: "1"}
+		}, RunOptions{Every: 10 * time.Millisecond})
+		close(done)
+	}()
+	waitFor := func(n int32) {
+		deadline := time.Now().Add(2 * time.Second)
+		for h.manifests.Load() < n && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	waitFor(1)
+	mu.Lock()
+	desc = "second"
+	mu.Unlock()
+	waitFor(2)
+	beats := h.beats.Load()
+	deadline := time.Now().Add(2 * time.Second)
+	for h.beats.Load() < beats+3 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if got := h.manifests.Load(); got != 2 {
+		t.Errorf("manifests = %d, want 2: once at start, once when it changed", got)
+	}
+}
+
+func TestGateRememberAccessOutlivesAnOutage(t *testing.T) {
+	h := newFakeHub(t)
+	g := newClient(t, h, testKey).NewGate()
+	now := time.Now()
+	g.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	g.RememberAccess("p1", "o1", Access{Active: false})
+	h.down.Store(true)
+	now = now.Add(5*time.Minute + time.Second)
+	if a, stale, _ := g.Session(ctx, "p1", "o1", RoleAdmin); a.Active || !stale {
+		t.Fatalf("removed person, Hub down: %+v stale=%v — must stay removed, not fall back to the session's role", a, stale)
 	}
 }

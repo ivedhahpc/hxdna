@@ -5,7 +5,7 @@ still have access, verify their API tokens, look up people and organizations, de
 requests, and report the app's manifest and heartbeat.
 
 ```
-go get github.com/ivedhahpc/hxdna/hubapp@v0.1.0
+go get github.com/ivedhahpc/hxdna/hubapp@v0.2.0
 ```
 
 (Tagged `hubapp/v0.x.y` in the hxdna repo.) Standard library only. The contract itself:
@@ -25,15 +25,15 @@ Hub ──▶ app   never — only the person's browser, at launch (?code=…)
 | A client sent a personal API token | `Gate.Token` (cached 60 s) |
 | Names for "assigned to", pickers | `People`, `Person` |
 | Organizations that installed you | `Organizations` (`IsHubOperator` = runs this Hub) |
-| Approve / decline / change / remove | `AccessRequests`, `ApproveAccessRequest`, `DeclineAccessRequest`, `SetPersonRole`, `RemovePerson` |
-| Tell the Hub you exist and are up | `go hub.Run(ctx, manifest, opts)` at start |
+| Approve / decline / change / remove | `AccessRequests`, `ApproveAccessRequest`, `DeclineAccessRequest`, `SetPersonRole`, `RemovePerson` — then `Gate.RememberAccess` with the result |
+| Tell the Hub you exist and are up | `go hub.Run(ctx, manifestFunc, opts)` at start |
 
 ## Use
 
 ```go
 hub, err := hubapp.New(cfg.HubURL, cfg.HubAppKey, hubapp.WithCA(caPEM)) // WithCA only for a private CA
 gate := hub.NewGate()
-go hub.Run(ctx, hubapp.Manifest{Description: "What this app does", Version: version},
+go hub.Run(ctx, func() hubapp.Manifest { return hubapp.Manifest{Description: desc(), Version: version} },
 	hubapp.RunOptions{Logf: log.Printf})
 
 // GET /sso-callback?code=…
@@ -60,5 +60,9 @@ id, err := gate.Token(r.Context(), token) // ErrNotFound: not valid for this app
   the person signed in with) and reports `stale`. A person already removed stays removed.
 - **Tokens wait for the Hub.** A token isn't trusted while the Hub can't be reached — like a new
   sign-in.
-- **Manifest until accepted, then a heartbeat every minute.** Three missed = **down** on the
+- **Manifest until accepted, and again when it changes; a heartbeat every minute.** `Run` reads
+  your manifest func each tick and is the only sender, so an edit reaches the Hub within a minute
+  and an older manifest never overwrites a newer one. Three missed heartbeats = **down** on the
   Hub's Health page.
+- **Your own changes apply at once.** After `SetPersonRole` / `RemovePerson`, `Gate.RememberAccess`
+  records the result, so it holds even if the Hub goes down right after.

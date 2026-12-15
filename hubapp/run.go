@@ -2,6 +2,7 @@ package hubapp
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -22,11 +23,14 @@ const defaultHeartbeatEvery = 60 * time.Second
 // Run tells the Hub what this app is, then keeps telling it the app is up, until ctx ends.
 // Start it in its own goroutine at app start:
 //
-//	go hub.Run(ctx, hubapp.Manifest{Description: "…", Version: version}, hubapp.RunOptions{Logf: log.Printf})
+//	go hub.Run(ctx, func() hubapp.Manifest { return hubapp.Manifest{Description: "…", Version: version} },
+//		hubapp.RunOptions{Logf: log.Printf})
 //
-// The manifest is retried on every tick until the Hub accepts it; a failure never stops the
+// manifest is read on every tick: the manifest is sent until the Hub accepts it, and again
+// whenever it changes (e.g. an admin edits the app's description) — within one tick. Run is the
+// only sender, so an older manifest can never overwrite a newer one. A failure never stops the
 // heartbeats, and a failed heartbeat is simply sent again next tick.
-func (c *Client) Run(ctx context.Context, m Manifest, opts RunOptions) {
+func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOptions) {
 	every := opts.Every
 	if every <= 0 {
 		every = defaultHeartbeatEvery
@@ -36,16 +40,17 @@ func (c *Client) Run(ctx context.Context, m Manifest, opts RunOptions) {
 		logf = func(string, ...any) {}
 	}
 
-	manifestSent := false
+	var accepted *Manifest
 	tick := func() {
 		callCtx, cancel := context.WithTimeout(ctx, every/2)
 		defer cancel()
-		if !manifestSent {
+		m := manifest()
+		if accepted == nil || !sameManifest(*accepted, m) {
 			res, err := c.SetManifest(callCtx, m)
 			if err != nil {
 				logf("hubapp: manifest not accepted yet: %v", err)
 			} else {
-				manifestSent = true
+				accepted = &m
 				logf("hubapp: manifest accepted (hub contract %s, permissions %v)", res.ContractVersion, res.Permissions)
 			}
 		}
@@ -72,4 +77,8 @@ func (c *Client) Run(ctx context.Context, m Manifest, opts RunOptions) {
 			tick()
 		}
 	}
+}
+
+func sameManifest(a, b Manifest) bool {
+	return a.Description == b.Description && a.Version == b.Version && slices.Equal(a.Permissions, b.Permissions)
 }

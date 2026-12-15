@@ -69,6 +69,16 @@ func (g *Gate) Remember(s *SignIn) {
 	}
 }
 
+// RememberAccess records an answer the app just got from the Hub itself — after SetPersonRole
+// (Active, the new role) or RemovePerson (not Active) — so it applies at once, and a Hub outage
+// right after can't fall back to the role the person signed in with. Use it, not Forget, after
+// changing someone's access.
+func (g *Gate) RememberAccess(personID, organizationID string, a Access) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.sessions[sessionKey{personID, organizationID}] = &sessionEntry{access: a, checkedAt: g.now()}
+}
+
 // Session says whether a signed-in person may still use the app, and with which role — use the
 // returned role, not the one in your session, so a role change takes effect.
 //
@@ -145,7 +155,9 @@ func (g *Gate) Token(ctx context.Context, token string) (*TokenIdentity, error) 
 	return &cp, nil
 }
 
-// Forget drops what the Gate knows about a person (e.g. on sign-out).
+// Forget drops what the Gate knows about a person (e.g. on sign-out). Not after changing their
+// access: with nothing known, a Hub outage falls back to their session's role — see
+// RememberAccess.
 func (g *Gate) Forget(personID, organizationID string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
