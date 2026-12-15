@@ -25,6 +25,8 @@ type fakeHub struct {
 	down      atomic.Bool
 	mu        sync.Mutex
 	lastBeat  Heartbeat
+	// duringCheck, if set, runs while an access check is being answered.
+	duringCheck func()
 }
 
 func newFakeHub(t *testing.T) *fakeHub {
@@ -50,6 +52,9 @@ func newFakeHub(t *testing.T) *fakeHub {
 			reply(w, 200, "Success", SignIn{Person: PersonRef{ID: "p1", Name: "Alex", Email: "a@x"}, Organization: OrganizationRef{ID: "o1", Name: "Meridian"}, Role: RoleOperator})
 		case "POST /hub/v1/access/check":
 			h.checks.Add(1)
+			if h.duringCheck != nil {
+				h.duringCheck()
+			}
 			if h.active.Load() {
 				reply(w, 200, "Success", Access{Active: true, Role: RoleAdmin})
 			} else {
@@ -311,5 +316,21 @@ func TestGateRememberAccessOutlivesAnOutage(t *testing.T) {
 	now = now.Add(5*time.Minute + time.Second)
 	if a, stale, _ := g.Session(ctx, "p1", "o1", RoleAdmin); a.Active || !stale {
 		t.Fatalf("removed person, Hub down: %+v stale=%v — must stay removed, not fall back to the session's role", a, stale)
+	}
+}
+
+func TestGateCheckInFlightDoesNotUndoARevoke(t *testing.T) {
+	h := newFakeHub(t)
+	g := newClient(t, h, testKey).NewGate()
+	// The Hub still says active while the check is answered; the app revokes meanwhile.
+	h.duringCheck = func() { g.RememberAccess("p1", "o1", Access{Active: false}) }
+
+	a, _, err := g.Session(context.Background(), "p1", "o1", RoleAdmin)
+	if err != nil || a.Active {
+		t.Fatalf("revoke made during the check must win: %+v err=%v", a, err)
+	}
+	h.duringCheck = nil
+	if a, _, _ = g.Session(context.Background(), "p1", "o1", RoleAdmin); a.Active {
+		t.Fatal("the stale answer was cached over the revoke")
 	}
 }

@@ -103,7 +103,7 @@ func (g *Gate) Session(ctx context.Context, personID, organizationID, sessionRol
 
 	fresh, err := g.c.CheckAccess(ctx, personID, organizationID)
 	if err != nil {
-		if !unreachable(err) {
+		if !Unreachable(err) {
 			return Access{}, false, err
 		}
 		if entry != nil {
@@ -114,6 +114,11 @@ func (g *Gate) Session(ctx context.Context, personID, organizationID, sessionRol
 
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	// Something newer landed while the Hub was asked — RememberAccess after the app changed this
+	// person's access, or a sign-in. It wins: this answer may predate that change.
+	if cur := g.sessions[key]; cur != nil && cur != entry {
+		return cur.access, false, nil
+	}
 	g.sessions[key] = &sessionEntry{access: *fresh, checkedAt: now}
 	g.pruneLocked(now)
 	return *fresh, false, nil
@@ -182,9 +187,10 @@ func (g *Gate) pruneLocked(now time.Time) {
 	}
 }
 
-// unreachable reports whether err means the Hub couldn't answer (network failure, timeout, a 5xx,
-// or 429 too busy) as opposed to answering "no".
-func unreachable(err error) bool {
+// Unreachable reports whether err means the Hub couldn't answer (network failure, timeout, a 5xx,
+// or 429 too busy) as opposed to answering "no" — e.g. to tell a person "try again shortly" rather
+// than "your sign-in link expired".
+func Unreachable(err error) bool {
 	var he *Error
 	if errors.As(err, &he) {
 		return he.Status >= 500 || he.Status == http.StatusTooManyRequests

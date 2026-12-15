@@ -5,7 +5,7 @@ still have access, verify their API tokens, look up people and organizations, de
 requests, and report the app's manifest and heartbeat.
 
 ```
-go get github.com/ivedhahpc/hxdna/hubapp@v0.2.0
+go get github.com/ivedhahpc/hxdna/hubapp@v0.3.0
 ```
 
 (Tagged `hubapp/v0.x.y` in the hxdna repo.) Standard library only. The contract itself:
@@ -58,6 +58,10 @@ id, err := gate.Token(r.Context(), token) // ErrNotFound: not valid for this app
   within 5 minutes of their next request.
 - **Hub down → keep working.** `Gate.Session` keeps the last answer (or, after a restart, the role
   the person signed in with) and reports `stale`. A person already removed stays removed.
+- **A change you just made isn't undone.** An access check that was already in flight when you
+  called `RememberAccess` (or a sign-in landed) doesn't overwrite it.
+- **Tell "down" from "no".** `Unreachable(err)` is true when the Hub couldn't answer — say "try
+  again shortly", not "your link expired".
 - **Tokens wait for the Hub.** A token isn't trusted while the Hub can't be reached — like a new
   sign-in.
 - **Manifest until accepted, and again when it changes; a heartbeat every minute.** `Run` reads

@@ -259,11 +259,11 @@ type Organization struct {
 
 // Person is one of this app's subscribers who still has access.
 type Person struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Email     string    `json:"email"`
-	Role      string    `json:"role"`
-	GrantedAt time.Time `json:"granted_at"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Email     string     `json:"email"`
+	Role      string     `json:"role"`
+	GrantedAt *time.Time `json:"granted_at,omitempty"`
 }
 
 // AccessRequest is a request for this app waiting for its decision.
