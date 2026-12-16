@@ -211,7 +211,7 @@ func TestNotRunRecentlyStopsAutomationNotPeople(t *testing.T) {
 	}
 }
 
-// ticketStep stands in for an app's own step type (HelixOps's post_comment).
+// ticketStep stands in for an app's own step type (Console's post_comment).
 type ticketStep struct{}
 
 func (ticketStep) Type() string                  { return "post_comment" }

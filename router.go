@@ -16,7 +16,7 @@ import (
 )
 
 // invalidSubjectPrefixChars mirrors the control plane's own BROKER_SUBJECT_PREFIX
-// validation (helixops config.validate): "." breaks WorkerSubject's fixed
+// validation (Console config.validate): "." breaks WorkerSubject's fixed
 // "{prefix}.agents.{orgID}.{workerID}.{suffix}" segment assumption, "*"/">" are NATS
 // wildcards that could turn a prefix into an unintended subscription/publish pattern,
 // and whitespace is never a valid subject token.

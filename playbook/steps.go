@@ -19,7 +19,7 @@ const (
 )
 
 // StepType runs one kind of step. check and action come with the engine; an app registers its own
-// (Engine.Register) — HelixOps's ticket, bucket and chat steps, for example.
+// (Engine.Register) — Console's ticket, bucket and chat steps, for example.
 type StepType interface {
 	// Type is the step_type it runs.
 	Type() string

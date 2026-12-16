@@ -1,6 +1,6 @@
 # hxdna/playbook
 
-The playbook engine shared by HelixOps and the apps (Provision first). Its own Go module inside
+The playbook engine shared by Console and the apps (Provision first). Its own Go module inside
 the hxdna repo, so workers — which import `hxdna` — never pull it in, and hxdna's version keeps
 meaning "the worker protocol changed".
 
@@ -37,7 +37,7 @@ run, err := eng.StartChecks(ctx, playbook.StartRequest{OrgID: org, PlaybookID: i
 // … poll eng.Detail until ready, then:
 run, err = eng.Execute(ctx, org, run.ID, userID)
 
-// Automation, or a request from HelixOps: start to finish in one call.
+// Automation, or a request from Console: start to finish in one call.
 run, results, err := eng.RunNow(ctx, playbook.StartRequest{OrgID: org, PlaybookID: id, ResourceID: "node1"})
 ```
 
@@ -64,7 +64,7 @@ Errors: `IsValidation(err)` is the asker's mistake (answer 400); `ErrNotFound`, 
 
 ## Timeouts
 
-Defaults are HelixOps's: check 150 s, action 60 s, 10 min per phase of a person's run, checks valid
+Defaults are Console's: check 150 s, action 60 s, 10 min per phase of a person's run, checks valid
 15 min, a run untouched 11 min counts as interrupted. `StaleAfter` is kept above `Run`, and
 `RunNow` refuses a playbook whose worst case is longer than `StaleAfter` — otherwise another run
 could take the device while it is still acting.
@@ -73,12 +73,12 @@ could take the device while it is still acting.
 
 | Version | Change |
 |---|---|
-| 1 | First: `playbooks`, `playbook_steps`, `playbook_runs`, `playbook_run_steps` as HelixOps has them, without its ticket columns (`sor_config_id`, `ticket_id`, `created_ticket_*`, `offer_in_chat`, `require_typed_confirm`) and without a `step_type` CHECK (apps register their own types). |
+| 1 | First: `playbooks`, `playbook_steps`, `playbook_runs`, `playbook_run_steps` as Console has them, without its ticket columns (`sor_config_id`, `ticket_id`, `created_ticket_*`, `offer_in_chat`, `require_typed_confirm`) and without a `step_type` CHECK (apps register their own types). |
 
 ## Versions
 
 | Version | Change |
 |---|---|
-| v0.1.0 | First: the engine from HelixOps. |
+| v0.1.0 | First: the engine from Console. |
 | v0.2.0 | `WorkerResolver` (optional on the Dispatcher): steps with no worker take the run's. Additive; schema unchanged. |
 | v0.3.0 | `StepBudgeter` (optional on a StepType): the engine asks each of its steps for its own budget instead of the type-wide `Budget` — e.g. a script step at the script's own timeout — and `WorstCaseContext`. Additive; schema unchanged. |

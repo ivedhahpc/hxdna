@@ -16,7 +16,7 @@ var placeholder = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)(?:\.([^}\s]+))?\s
 var reasonPlaceholder = regexp.MustCompile(`\{\{\s*reason\s*\}\}`)
 
 // Expander fills a step's {{placeholders}}. Bare names the engine knows: resource_id, run_by and
-// reason. Any other bare name goes to Extra (the app's own — HelixOps: ticket_id, triage_outcome…).
+// reason. Any other bare name goes to Extra (the app's own — Console: ticket_id, triage_outcome…).
 // {{step.field.path}} reads an earlier step's result.
 type Expander struct {
 	Run *Run
@@ -48,7 +48,7 @@ func (x Expander) Text(text string) (string, error) {
 			case "run_by":
 				return x.Run.RunByName
 			case "reason":
-				// What the person typed; else the app's fallback (HelixOps: the triage outcome).
+				// What the person typed; else the app's fallback (Console: the triage outcome).
 				// CheckReason refuses a run that has neither before it starts.
 				if x.Run.Reason != nil && *x.Run.Reason != "" {
 					return *x.Run.Reason

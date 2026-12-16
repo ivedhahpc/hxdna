@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-// App Requests — the contract between the console (HelixOps) and an app (Provision, Network) for work
+// App Requests — the contract between the console (Console) and an app (Provision, Network) for work
 // the console hands over. Design: docs/architecture/app-handoff.md in the docs repo.
 //
 // The console owns tickets: an app may see the ticket a request is about (Context.Ticket), but never

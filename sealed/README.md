@@ -1,7 +1,7 @@
 # hxdna/sealed
 
 Keeps an app's secrets encrypted on disk, and starts the app **locked** until a person unlocks it.
-Shared by HelixOps, Provision and network-app (and the appnex-go template). Its own Go module inside
+Shared by Console, Provision and network-app (and the appnex-go template). Its own Go module inside
 the hxdna repo, so workers — which import `hxdna` — never pull it in.
 
 ```

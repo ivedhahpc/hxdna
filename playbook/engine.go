@@ -29,7 +29,7 @@ type Timeouts struct {
 	StaleAfter time.Duration
 }
 
-// DefaultTimeouts are HelixOps's: check 150 s, action 60 s, 10 min per phase, checks valid 15 min.
+// DefaultTimeouts are Console's: check 150 s, action 60 s, 10 min per phase, checks valid 15 min.
 func DefaultTimeouts() Timeouts {
 	return Timeouts{
 		Check:          150 * time.Second,
@@ -48,13 +48,13 @@ type Hooks struct {
 	RunByName func(ctx context.Context, userID uuid.UUID) string
 	// Placeholder resolves the app's own bare {{names}}; ok false means it doesn't know name.
 	Placeholder func(ctx context.Context, run *Run, name string, forPeople bool) (value string, ok bool, err error)
-	// ValidateSteps adds the app's own step-order rules (HelixOps: set_bucket last, one
+	// ValidateSteps adds the app's own step-order rules (Console: set_bucket last, one
 	// create_ticket) to the engine's.
 	ValidateSteps func(steps []*Step) error
-	// BeforeActions runs as the action phase starts (HelixOps: whether the run escalates).
+	// BeforeActions runs as the action phase starts (Console: whether the run escalates).
 	BeforeActions func(ctx context.Context, run *Run, steps []*Step)
 	// AfterActions runs once every action step succeeded, before the run is marked succeeded
-	// (HelixOps: move the linked ticket to its bucket). An error is logged; the run still succeeded.
+	// (Console: move the linked ticket to its bucket). An error is logged; the run still succeeded.
 	AfterActions func(ctx context.Context, run *Run, steps []*Step, results map[string]map[string]any) error
 }
 
@@ -374,7 +374,7 @@ func (e *Engine) Execute(ctx context.Context, orgID, runID, executedBy uuid.UUID
 
 // RunNow runs a playbook start to finish in the caller's goroutine — checks, then, if every check
 // passed, the actions — the same run and record a person's StartChecks + Execute produces. For
-// automation and requests from another system (HelixOps's resolver; a HelixOps request to an app).
+// automation and requests from another system (Console's resolver; a Console request to an app).
 //
 // The whole run happens inside ctx's deadline: one whose worst case doesn't fit is refused up
 // front rather than cut off mid-action. ErrChecksFailed means a check stopped it before anything

@@ -94,7 +94,7 @@ type Run struct {
 
 	// Not stored:
 
-	// ReasonFallback is what {{reason}} reads when the run has no Reason (HelixOps: the ticket's
+	// ReasonFallback is what {{reason}} reads when the run has no Reason (Console: the ticket's
 	// triage outcome). Set by the app on StartRequest; not stored, so an app that uses it fills it
 	// again in its Store's GetRun — Execute reloads the run before the actions.
 	ReasonFallback string `json:"-" db:"-"`

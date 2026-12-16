@@ -51,7 +51,7 @@ const reasonMaxLen = 500
 
 // CheckReason checks, before anything runs, that the run has what the playbook needs from a
 // reason, and returns the trimmed reason to keep on the run (nil when none was given). A person
-// must give one when the playbook asks for it. {{reason}} with no reason reads fallback (HelixOps:
+// must give one when the playbook asks for it. {{reason}} with no reason reads fallback (Console:
 // the ticket's triage outcome — automation has no person to ask); without that either, the run is
 // refused here rather than failing at the step after earlier ones already acted.
 func CheckReason(p *Playbook, steps []*Step, reason string, byPerson bool, fallback string) (*string, error) {

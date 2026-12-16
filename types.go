@@ -406,7 +406,7 @@ type Manifest struct {
 	// AlertContract declares this worker's recheck policy for the alert->incident pipeline —
 	// nil (and omitted from JSON) for workers that don't publish alerts at all.
 	// RecheckIntervalSeconds/MaxRetries are the default and the floor: the control plane may
-	// wait longer or retry more for some alerts (HelixOps alert rules, e.g. for alerts known
+	// wait longer or retry more for some alerts (Console alert rules, e.g. for alerts known
 	// to flap), never less — the worker knows how often its source updates and what keeps it
 	// under its rate limits. An incident cannot be raised without a valid contract. Types
 	// optionally lists the kinds of alert the worker raises, each with its own timing (see
@@ -568,7 +568,7 @@ type AlertTypeEntry struct {
 	MaxRetries             int `json:"max_retries,omitempty"`
 }
 
-// The longest recheck timing an alert contract may declare — the same caps HelixOps puts on
+// The longest recheck timing an alert contract may declare — the same caps Console puts on
 // its own alert rules. A rule can only lengthen a worker's timing, never shorten it, so
 // anything past these could never be brought back down.
 const (
