@@ -2,10 +2,10 @@
 
 An app's side of the **Hub contract** (v1): sign people in through the Hub, keep checking they
 still have access, verify their API tokens, look up people and organizations, decide access
-requests, and report the app's manifest and heartbeat.
+requests, prove an install to another app, and report the app's manifest and heartbeat.
 
 ```
-go get github.com/ivedhahpc/hxdna/hubapp@v0.3.0
+go get github.com/ivedhahpc/hxdna/hubapp@v0.4.0
 ```
 
 (Tagged `hubapp/v0.x.y` in the hxdna repo.) Standard library only. The contract itself:
@@ -26,6 +26,7 @@ Hub ──▶ app   never — only the person's browser, at launch (?code=…)
 | Names for "assigned to", pickers | `People`, `Person` |
 | Organizations that installed you | `Organizations` (`IsHubOperator` = runs this Hub) |
 | Approve / decline / change / remove | `AccessRequests`, `ApproveAccessRequest`, `DeclineAccessRequest`, `SetPersonRole`, `RemovePerson` — then `Gate.RememberAccess` with the result |
+| Get work from Ops Console for every organization that installed you | `go hub.KeepConnected(ctx, connectFunc, opts)` — each round (5 min) a `ProveInstall` per organization, handed to Console; Console checks it with `VerifyInstall` (5 min, one use) |
 | Tell the Hub you exist and are up | `go hub.Run(ctx, manifestFunc, opts)` at start |
 
 ## Use

@@ -86,6 +86,24 @@ func newFakeHub(t *testing.T) *fakeHub {
 			h.lastBeat = hb
 			h.mu.Unlock()
 			reply(w, 200, "Success", nil)
+		case "GET /hub/v1/organizations":
+			reply(w, 200, "Success", []Organization{{ID: "o1", Name: "Meridian"}, {ID: "o2", Name: "Nordic"}})
+		case "POST /hub/v1/install-proofs":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["organization_id"] != "o1" {
+				reply(w, http.StatusNotFound, "NotFound", nil)
+				return
+			}
+			reply(w, http.StatusCreated, "Created", InstallProof{Proof: "proof-1", ExpiresAt: time.Now().Add(5 * time.Minute)})
+		case "POST /hub/v1/install-proofs/verify":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["proof"] != "proof-1" {
+				reply(w, http.StatusNotFound, "NotFound", nil)
+				return
+			}
+			reply(w, 200, "Success", VerifiedInstall{App: AppRef{ID: "a1", Slug: "network", Name: "Network"}, Organization: OrganizationRef{ID: "o1", Name: "Meridian"}})
 		case "POST /hub/v1/access-requests/r1/approve":
 			reply(w, http.StatusConflict, "Conflict", nil)
 		default:
@@ -147,6 +165,73 @@ func TestRedeemAndErrors(t *testing.T) {
 	var he *Error
 	if _, err := c.Person(ctx, "o1", "nobody"); !errors.As(err, &he) || he.RequestID != "req-1" || !errors.Is(err, ErrNotFound) {
 		t.Errorf("person: got %v", err)
+	}
+}
+
+func TestInstallProofs(t *testing.T) {
+	h := newFakeHub(t)
+	c := newClient(t, h, testKey)
+	ctx := context.Background()
+
+	p, err := c.ProveInstall(ctx, "o1")
+	if err != nil || p.Proof != "proof-1" || p.ExpiresAt.IsZero() {
+		t.Fatalf("prove: %+v %v", p, err)
+	}
+	if _, err := c.ProveInstall(ctx, "o2"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("prove for an org that didn't install: got %v, want ErrNotFound", err)
+	}
+	v, err := c.VerifyInstall(ctx, p.Proof)
+	if err != nil || v.App.Slug != "network" || v.Organization.ID != "o1" {
+		t.Fatalf("verify: %+v %v", v, err)
+	}
+	if _, err := c.VerifyInstall(ctx, "used"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bad proof: got %v, want ErrNotFound", err)
+	}
+}
+
+func TestKeepConnectedHandsEachOrgAProof(t *testing.T) {
+	h := newFakeHub(t)
+	c := newClient(t, h, testKey)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var mu sync.Mutex
+	got := map[string]string{}
+	var lines []string
+	done := make(chan struct{})
+	go func() {
+		c.KeepConnected(ctx, func(_ context.Context, org Organization, proof string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			got[org.ID] = proof
+			return nil
+		}, ConnectOptions{Every: time.Hour, Logf: func(f string, a ...any) {
+			mu.Lock()
+			lines = append(lines, f)
+			mu.Unlock()
+		}})
+		close(done)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		n := len(lines)
+		mu.Unlock()
+		if n >= 2 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	// o1 installed the app (the fake proves it); o2 didn't, so connect is never called for it.
+	if got["o1"] != "proof-1" || len(got) != 1 {
+		t.Errorf("connect calls: %v", got)
+	}
+	if len(lines) != 2 {
+		t.Errorf("want one line per organization, got %v", lines)
 	}
 }
 

@@ -301,6 +301,27 @@ type Heartbeat struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
+// InstallProof is the Hub's short-lived, single-use word that an organization installed an app,
+// for the app to hand to another app (Ops Console, when the app enrolls to get work). Opaque.
+type InstallProof struct {
+	Proof     string    `json:"proof"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// AppRef is an app in the Hub.
+type AppRef struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+// VerifiedInstall is what a proof says, once the Hub has checked it: this app was installed by
+// this organization.
+type VerifiedInstall struct {
+	App          AppRef          `json:"app"`
+	Organization OrganizationRef `json:"organization"`
+}
+
 // ─── Calls ──────────────────────────────────────────────────────────────────
 
 // RedeemSignIn trades the one-time code the Hub put on the app's launch URL (?code=) for who is
@@ -428,4 +449,27 @@ func (c *Client) Heartbeat(ctx context.Context, hb Heartbeat) error {
 		hb.Status = StatusOK
 	}
 	return c.do(ctx, http.MethodPost, "/heartbeat", nil, hb, nil)
+}
+
+// ProveInstall asks the Hub for a proof that organizationID installed this app, to hand to another
+// app it enrolls with. ErrNotFound when the organization didn't install it. A proof lasts 5
+// minutes and works once.
+func (c *Client) ProveInstall(ctx context.Context, organizationID string) (*InstallProof, error) {
+	var out InstallProof
+	body := map[string]string{"organization_id": organizationID}
+	if err := c.do(ctx, http.MethodPost, "/install-proofs", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// VerifyInstall checks a proof another app handed this one, and uses it up. ErrNotFound when it's
+// unknown, expired, used, its organization has since uninstalled that app, or that organization
+// didn't install this (the verifying) app — an app learns only about organizations it serves.
+func (c *Client) VerifyInstall(ctx context.Context, proof string) (*VerifiedInstall, error) {
+	var out VerifiedInstall
+	if err := c.do(ctx, http.MethodPost, "/install-proofs/verify", nil, map[string]string{"proof": proof}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
