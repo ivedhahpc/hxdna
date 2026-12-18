@@ -16,6 +16,10 @@ type RunOptions struct {
 	Status func() Heartbeat
 	// Logf receives one line per failure (and when the Hub first accepts the manifest).
 	Logf func(format string, args ...any)
+	// Links, when set, receives this app's approved links (link.go) at the first tick and
+	// whenever they change — approved, revoked, or the other app moved. Called from Run's
+	// goroutine; nil means the app has no links.
+	Links func([]Link)
 }
 
 const defaultHeartbeatEvery = 60 * time.Second
@@ -41,6 +45,8 @@ func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOpti
 	}
 
 	var accepted *Manifest
+	var current []Link
+	linksRead := false
 	tick := func() {
 		callCtx, cancel := context.WithTimeout(ctx, every/2)
 		defer cancel()
@@ -64,6 +70,15 @@ func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOpti
 		if err := c.Heartbeat(callCtx, hb); err != nil {
 			logf("hubapp: heartbeat failed: %v", err)
 		}
+		if opts.Links != nil {
+			links, err := c.Links(callCtx)
+			if err != nil {
+				logf("hubapp: links not read: %v", err)
+			} else if !linksRead || !sameLinks(links, current) {
+				current, linksRead = links, true
+				opts.Links(links)
+			}
+		}
 	}
 
 	tick()
@@ -80,5 +95,6 @@ func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOpti
 }
 
 func sameManifest(a, b Manifest) bool {
-	return a.Description == b.Description && a.Version == b.Version && slices.Equal(a.Permissions, b.Permissions)
+	return a.Description == b.Description && a.Version == b.Version && slices.Equal(a.Permissions, b.Permissions) &&
+		a.APIURL == b.APIURL && a.CAPEM == b.CAPEM && slices.Equal(a.Provides, b.Provides) && slices.Equal(a.Uses, b.Uses)
 }

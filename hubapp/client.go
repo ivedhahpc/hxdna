@@ -25,7 +25,7 @@ import (
 )
 
 // ContractVersion is the Hub contract version this package speaks.
-const ContractVersion = "1.0"
+const ContractVersion = "1.1"
 
 const (
 	basePath       = "/hub/v1"
@@ -280,6 +280,13 @@ type Manifest struct {
 	Description string   `json:"description,omitempty"`
 	Version     string   `json:"version,omitempty"`
 	Permissions []string `json:"permissions,omitempty"`
+	// For links with other apps (link.go). APIURL is where other apps reach this app's API, and
+	// CAPEM the CA its HTTPS certificate is signed with (empty for a public certificate). Provides
+	// and Uses are the interfaces it offers other apps and the ones it needs from them.
+	APIURL   string      `json:"api_url,omitempty"`
+	CAPEM    string      `json:"ca_pem,omitempty"`
+	Provides []Interface `json:"provides,omitempty"`
+	Uses     []Interface `json:"uses,omitempty"`
 }
 
 // ManifestResult is the Hub's answer: its own contract version and the permissions it kept.
@@ -299,6 +306,8 @@ type Heartbeat struct {
 	Version string `json:"version,omitempty"`
 	Status  string `json:"status"`
 	Detail  string `json:"detail,omitempty"`
+	// Links says how each of this app's links works from its side (link.go).
+	Links []LinkHealth `json:"links,omitempty"`
 }
 
 // InstallProof is the Hub's short-lived, single-use word that an organization installed an app,
