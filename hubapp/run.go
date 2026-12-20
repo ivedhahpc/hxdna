@@ -18,8 +18,10 @@ type RunOptions struct {
 	Logf func(format string, args ...any)
 	// Links, when set, receives this app's approved links (link.go) at the first tick and
 	// whenever they change — approved, revoked, or the other app moved. Called from Run's
-	// goroutine; nil means the app has no links.
-	Links func([]Link)
+	// goroutine; nil means the app has no links. An error means the app couldn't apply them
+	// (e.g. its database didn't take a revocation): they're handed over again next tick, until
+	// it succeeds, so a revoked link can't stay live because of one failed write.
+	Links func([]Link) error
 }
 
 const defaultHeartbeatEvery = 60 * time.Second
@@ -75,8 +77,11 @@ func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOpti
 			if err != nil {
 				logf("hubapp: links not read: %v", err)
 			} else if !linksRead || !sameLinks(links, current) {
-				current, linksRead = links, true
-				opts.Links(links)
+				if err := opts.Links(links); err != nil {
+					logf("hubapp: links not applied, trying again next tick: %v", err)
+				} else {
+					current, linksRead = links, true
+				}
 			}
 		}
 	}

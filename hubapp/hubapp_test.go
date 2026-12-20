@@ -86,6 +86,8 @@ func newFakeHub(t *testing.T) *fakeHub {
 			h.lastBeat = hb
 			h.mu.Unlock()
 			reply(w, 200, "Success", nil)
+		case "GET /hub/v1/links":
+			reply(w, 200, "Success", []Link{{ID: "l1", Interface: Interface{Name: "app-requests", Version: 1}, Role: RoleConsumer, Secret: "s"}})
 		case "GET /hub/v1/organizations":
 			reply(w, 200, "Success", []Organization{{ID: "o1", Name: "Meridian"}, {ID: "o2", Name: "Nordic"}})
 		case "POST /hub/v1/install-proofs":
@@ -386,6 +388,35 @@ func TestRunResendsAChangedManifest(t *testing.T) {
 	<-done
 	if got := h.manifests.Load(); got != 2 {
 		t.Errorf("manifests = %d, want 2: once at start, once when it changed", got)
+	}
+}
+
+func TestRunHandsLinksAgainUntilApplied(t *testing.T) {
+	h := newFakeHub(t)
+	c := newClient(t, h, testKey)
+	var calls atomic.Int32
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		c.Run(ctx, func() Manifest { return Manifest{Version: "1"} }, RunOptions{
+			Every: 10 * time.Millisecond,
+			Links: func([]Link) error {
+				if calls.Add(1) < 3 {
+					return errors.New("database down")
+				}
+				return nil
+			},
+		})
+		close(done)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for h.beats.Load() < 8 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if got := calls.Load(); got != 3 {
+		t.Errorf("Links called %d times, want 3: twice failing, then once applied and not again while unchanged", got)
 	}
 }
 
