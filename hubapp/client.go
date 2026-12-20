@@ -280,11 +280,8 @@ type Manifest struct {
 	Description string   `json:"description,omitempty"`
 	Version     string   `json:"version,omitempty"`
 	Permissions []string `json:"permissions,omitempty"`
-	// For links with other apps (link.go). APIURL is where other apps reach this app's API, and
-	// CAPEM the CA its HTTPS certificate is signed with (empty for a public certificate). Provides
-	// and Uses are the interfaces it offers other apps and the ones it needs from them.
-	APIURL   string      `json:"api_url,omitempty"`
-	CAPEM    string      `json:"ca_pem,omitempty"`
+	// For links with other apps (link.go): the interfaces it offers other apps and the ones it
+	// needs from them.
 	Provides []Interface `json:"provides,omitempty"`
 	Uses     []Interface `json:"uses,omitempty"`
 }

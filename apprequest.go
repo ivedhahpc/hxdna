@@ -1,14 +1,10 @@
 package hxdna
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -24,6 +20,10 @@ import (
 // plain facts with the ticket. The app answers at once (accepted or rejected), may send updates, and ends
 // with exactly one result of four fixed kinds. The four kinds never grow: a new situation is a new
 // capability (app side) or a new outcome → playbook mapping (console side).
+//
+// Every call between the console and an app, both ways, goes over their Hub link (hxdna/linkbus):
+// the Hub's NATS server lets only the two linked apps use it, and linkbus.LinkID tells the
+// receiving side which link a call came in on. Nothing is signed.
 
 // App capability kinds.
 const (
@@ -342,55 +342,4 @@ func (r AppRequestResult) Validate(capability *AppCapability) error {
 		return fmt.Errorf("capability %s doesn't recommend outcome %q", capability.Key, r.Outcome)
 	}
 	return nil
-}
-
-// ─── Signing console → app requests ──────────────────────────────────────────────────────────────
-
-// Headers on every console → app call. The signature covers the timestamp and the exact body, so a
-// captured call can't be replayed later or altered.
-const (
-	ConsoleSignatureHeader = "X-Console-Signature"
-	ConsoleTimestampHeader = "X-Console-Timestamp"
-)
-
-// MaxConsoleSignatureSkew is how far a request's timestamp may be from the app's clock.
-const MaxConsoleSignatureSkew = 5 * time.Minute
-
-// SignConsoleRequest returns the two header values for body, signed with the app's signing key at ts:
-// "sha256=<hex HMAC-SHA256 of '<unix ts>.<body>'>" and the unix timestamp.
-func SignConsoleRequest(key, body []byte, ts time.Time) (signature, timestamp string) {
-	timestamp = strconv.FormatInt(ts.Unix(), 10)
-	return "sha256=" + consoleMAC(key, timestamp, body), timestamp
-}
-
-// VerifyConsoleRequest checks a console → app call: the signature matches body under key, and the
-// timestamp is within MaxConsoleSignatureSkew of now.
-func VerifyConsoleRequest(key, body []byte, signature, timestamp string, now time.Time) error {
-	if len(key) == 0 {
-		return errors.New("no signing key configured")
-	}
-	sec, err := strconv.ParseInt(strings.TrimSpace(timestamp), 10, 64)
-	if err != nil {
-		return errors.New("missing or bad timestamp")
-	}
-	if d := now.Sub(time.Unix(sec, 0)); d > MaxConsoleSignatureSkew || d < -MaxConsoleSignatureSkew {
-		return errors.New("timestamp too far from now — a replay, or a clock out of sync")
-	}
-	got, ok := strings.CutPrefix(strings.TrimSpace(signature), "sha256=")
-	if !ok {
-		return errors.New("missing or bad signature")
-	}
-	want := consoleMAC(key, strconv.FormatInt(sec, 10), body)
-	if !hmac.Equal([]byte(got), []byte(want)) {
-		return errors.New("signature doesn't match")
-	}
-	return nil
-}
-
-func consoleMAC(key []byte, timestamp string, body []byte) string {
-	m := hmac.New(sha256.New, key)
-	m.Write([]byte(timestamp))
-	m.Write([]byte("."))
-	m.Write(body)
-	return hex.EncodeToString(m.Sum(nil))
 }

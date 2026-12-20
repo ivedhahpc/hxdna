@@ -87,7 +87,7 @@ func newFakeHub(t *testing.T) *fakeHub {
 			h.mu.Unlock()
 			reply(w, 200, "Success", nil)
 		case "GET /hub/v1/links":
-			reply(w, 200, "Success", []Link{{ID: "l1", Interface: Interface{Name: "app-requests", Version: 1}, Role: RoleConsumer, Secret: "s"}})
+			reply(w, 200, "Success", []Link{{ID: "l1", Interface: Interface{Name: "app-requests", Version: 1}, Role: RoleConsumer, Bus: Bus{URL: "tls://hub:4224", User: "network"}}})
 		case "GET /hub/v1/organizations":
 			reply(w, 200, "Success", []Organization{{ID: "o1", Name: "Meridian"}, {ID: "o2", Name: "Nordic"}})
 		case "POST /hub/v1/install-proofs":

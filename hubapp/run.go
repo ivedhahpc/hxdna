@@ -101,5 +101,5 @@ func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOpti
 
 func sameManifest(a, b Manifest) bool {
 	return a.Description == b.Description && a.Version == b.Version && slices.Equal(a.Permissions, b.Permissions) &&
-		a.APIURL == b.APIURL && a.CAPEM == b.CAPEM && slices.Equal(a.Provides, b.Provides) && slices.Equal(a.Uses, b.Uses)
+		slices.Equal(a.Provides, b.Provides) && slices.Equal(a.Uses, b.Uses)
 }

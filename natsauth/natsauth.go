@@ -12,6 +12,9 @@
 // checked when it is made: with Config.SessionTTL set, the server drops it when the TTL runs
 // out and the worker signs in again, so a worker revoked while connected is cut off within it.
 //
+// A NATS server whose clients aren't workers (the Hub's, for linked apps) sets Config.Authorize
+// instead of Lookup, and decides each client and its permissions itself.
+//
 // The control plane's own connections (command publisher, subscribers, this handler) bypass
 // the callout as users listed in the NATS server's auth_callout auth_users. The server's
 // auth_callout must not set xkey: encrypted requests aren't supported, and every connect
@@ -117,6 +120,11 @@ type Worker struct {
 	Active  bool
 }
 
+// Authorize decides one client other than a worker (Config.Authorize): user and password are what
+// it connected with. It returns what the client may use, or an error to refuse it. It must check
+// the password itself; the reason is logged (Config.OnResult), never told to the client.
+type Authorize func(ctx context.Context, user, password string) (jwt.Permissions, error)
+
 // Lookup returns the control plane's record of a worker, or nil, nil when there is none. It
 // must look the worker up by ID only — the authorizer does the checks.
 type Lookup func(ctx context.Context, workerID string) (*Worker, error)
@@ -131,6 +139,9 @@ type Config struct {
 	// SubjectPrefix is the control plane's worker subject prefix (e.g. "hx").
 	SubjectPrefix string
 	Lookup        Lookup
+	// Authorize, instead of SubjectPrefix and Lookup, decides every client with a function of its
+	// own: for a NATS server whose clients aren't workers (the Hub's, for apps).
+	Authorize Authorize
 	// SessionTTL is how long a worker's sign-in lasts before the server drops the connection
 	// and the worker signs in again (re-checked against Lookup) — at most this long, at least
 	// four fifths of it (see sessionLength). 0 = until it disconnects. At least MinSessionTTL.
@@ -166,10 +177,10 @@ func IssuerFromSeed(seed string) (nkeys.KeyPair, error) {
 // unsubscribed or nc closes. nc must be one of the auth_callout auth_users. Several control
 // plane replicas may Serve at once; each request goes to one of them.
 func Serve(nc *nats.Conn, cfg Config) (*nats.Subscription, error) {
-	if cfg.Issuer == nil || cfg.Lookup == nil {
-		return nil, errors.New("natsauth: Issuer and Lookup are required")
+	if cfg.Issuer == nil || (cfg.Lookup == nil) == (cfg.Authorize == nil) {
+		return nil, errors.New("natsauth: Issuer and one of Lookup or Authorize are required")
 	}
-	if !validToken(cfg.SubjectPrefix) {
+	if cfg.Lookup != nil && !validToken(cfg.SubjectPrefix) {
 		return nil, fmt.Errorf("natsauth: invalid SubjectPrefix %q", cfg.SubjectPrefix)
 	}
 	if cfg.SessionTTL < 0 || (cfg.SessionTTL > 0 && cfg.SessionTTL < MinSessionTTL) {
@@ -222,6 +233,9 @@ func respond(cfg Config, data []byte) ([]byte, error) {
 // authorize checks the client against the control plane's record and, when allowed, returns
 // the signed user JWT carrying its permissions.
 func authorize(cfg Config, req *jwt.AuthorizationRequestClaims) (string, error) {
+	if cfg.Authorize != nil {
+		return authorizeWith(cfg, req)
+	}
 	workerID, key := req.ConnectOptions.Username, req.ConnectOptions.Password
 	if workerID == "" || key == "" {
 		return "", errors.New("no worker ID or key presented")
@@ -252,13 +266,33 @@ func authorize(cfg Config, req *jwt.AuthorizationRequestClaims) (string, error) 
 		return "", errors.New("worker's org ID is not a plain subject token")
 	}
 
+	return userJWT(cfg, req, workerID, WorkerPermissions(cfg.SubjectPrefix, w.OrgID, workerID))
+}
+
+// authorizeWith decides the client with cfg.Authorize.
+func authorizeWith(cfg Config, req *jwt.AuthorizationRequestClaims) (string, error) {
+	user, password := req.ConnectOptions.Username, req.ConnectOptions.Password
+	if user == "" || password == "" {
+		return "", errors.New("no user or password presented")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+	defer cancel()
+	p, err := cfg.Authorize(ctx, user, password)
+	if err != nil {
+		return "", err
+	}
+	return userJWT(cfg, req, user, p)
+}
+
+// userJWT is the signed user JWT allowing p, for the client of req.
+func userJWT(cfg Config, req *jwt.AuthorizationRequestClaims, name string, p jwt.Permissions) (string, error) {
 	uc := jwt.NewUserClaims(req.UserNkey)
-	uc.Name = workerID
+	uc.Name = name
 	uc.Audience = cfg.Account
 	if uc.Audience == "" {
 		uc.Audience = GlobalAccount
 	}
-	uc.Permissions = WorkerPermissions(cfg.SubjectPrefix, w.OrgID, workerID)
+	uc.Permissions = p
 	if cfg.SessionTTL > 0 {
 		uc.Expires = time.Now().Add(sessionLength(cfg.SessionTTL)).Unix()
 	}

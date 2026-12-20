@@ -117,34 +117,6 @@ func TestAppRequestAndUpdateValidate(t *testing.T) {
 	}
 }
 
-func TestConsoleSignature(t *testing.T) {
-	key := []byte("app-signing-key")
-	body := []byte(`{"request_id":"r1"}`)
-	now := time.Unix(1_800_000_000, 0)
-	sig, ts := SignConsoleRequest(key, body, now)
-	if !strings.HasPrefix(sig, "sha256=") {
-		t.Fatalf("signature %q", sig)
-	}
-	if err := VerifyConsoleRequest(key, body, sig, ts, now.Add(time.Minute)); err != nil {
-		t.Fatalf("good signature refused: %v", err)
-	}
-	cases := map[string]error{
-		"other key":   VerifyConsoleRequest([]byte("other"), body, sig, ts, now),
-		"body edited": VerifyConsoleRequest(key, []byte(`{"request_id":"r2"}`), sig, ts, now),
-		"replayed":    VerifyConsoleRequest(key, body, sig, ts, now.Add(MaxConsoleSignatureSkew+time.Second)),
-		"future":      VerifyConsoleRequest(key, body, sig, ts, now.Add(-MaxConsoleSignatureSkew-time.Second)),
-		"ts swapped":  VerifyConsoleRequest(key, body, sig, "1800000001", now),
-		"no prefix":   VerifyConsoleRequest(key, body, strings.TrimPrefix(sig, "sha256="), ts, now),
-		"no key":      VerifyConsoleRequest(nil, body, sig, ts, now),
-		"bad ts":      VerifyConsoleRequest(key, body, sig, "soon", now),
-	}
-	for name, err := range cases {
-		if err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-}
-
 func TestAppRequestTicketJSON(t *testing.T) {
 	r := AppRequest{RequestID: "r1", OrganizationID: "o1", Capability: "diagnose_node", ReplyBy: time.Now(),
 		Context: AppRequestContext{Ticket: &AppRequestTicket{Number: "48213", URL: "https://sor.example/t/48213"}}}
