@@ -4,7 +4,7 @@ import (
 	"regexp"
 )
 
-// Inventory kinds this line of business owns (hxdna.InventoryItem.Kind).
+// Inventory kinds this line of business owns (InventoryItem.Kind).
 const (
 	KindVM     = "vm"
 	KindServer = "server" // bare metal, once InstallContract exists
@@ -68,7 +68,7 @@ type InstanceStatus struct {
 	Conditions []Condition `json:"conditions,omitempty"`
 }
 
-// VMDetails is hxdna.InventoryItem.Details for KindVM.
+// VMDetails is InventoryItem.Details for KindVM.
 type VMDetails struct {
 	VCPUs    int    `json:"vcpus,omitempty"`
 	MemoryMB int    `json:"memory_mb,omitempty"`
