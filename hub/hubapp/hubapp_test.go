@@ -86,8 +86,9 @@ func newFakeHub(t *testing.T) *fakeHub {
 			h.lastBeat = hb
 			h.mu.Unlock()
 			reply(w, 200, "Success", nil)
-		case "GET /hub/v1/links":
-			reply(w, 200, "Success", []Link{{ID: "l1", Interface: Interface{Name: "app-requests", Version: 1}, Role: RoleConsumer, Bus: Bus{URL: "tls://hub:4224", User: "network"}}})
+		case "GET /hub/v1/rooms":
+			reply(w, 200, "Success", []Room{{Interface: Interface{Name: "app-requests", Version: 1}, Role: RoleConsumer,
+				Members: []Member{{Slug: "console", Name: "Ops Console"}}, Bus: Bus{URL: "tls://hub:4224", User: "network"}}})
 		case "GET /hub/v1/organizations":
 			reply(w, 200, "Success", []Organization{{ID: "o1", Name: "Meridian"}, {ID: "o2", Name: "Nordic"}})
 		case "POST /hub/v1/install-proofs":
@@ -391,7 +392,7 @@ func TestRunResendsAChangedManifest(t *testing.T) {
 	}
 }
 
-func TestRunHandsLinksAgainUntilApplied(t *testing.T) {
+func TestRunHandsRoomsAgainUntilApplied(t *testing.T) {
 	h := newFakeHub(t)
 	c := newClient(t, h, testKey)
 	var calls atomic.Int32
@@ -400,7 +401,7 @@ func TestRunHandsLinksAgainUntilApplied(t *testing.T) {
 	go func() {
 		c.Run(ctx, func() Manifest { return Manifest{Version: "1"} }, RunOptions{
 			Every: 10 * time.Millisecond,
-			Links: func([]Link) error {
+			Rooms: func([]Room) error {
 				if calls.Add(1) < 3 {
 					return errors.New("database down")
 				}
@@ -416,7 +417,7 @@ func TestRunHandsLinksAgainUntilApplied(t *testing.T) {
 	cancel()
 	<-done
 	if got := calls.Load(); got != 3 {
-		t.Errorf("Links called %d times, want 3: twice failing, then once applied and not again while unchanged", got)
+		t.Errorf("Rooms called %d times, want 3: twice failing, then once applied and not again while unchanged", got)
 	}
 }
 

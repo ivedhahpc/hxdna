@@ -280,7 +280,7 @@ type Manifest struct {
 	Description string   `json:"description,omitempty"`
 	Version     string   `json:"version,omitempty"`
 	Permissions []string `json:"permissions,omitempty"`
-	// For links with other apps (link.go): the interfaces it offers other apps and the ones it
+	// For rooms with other apps (room.go): the interfaces it offers other apps and the ones it
 	// needs from them.
 	Provides []Interface `json:"provides,omitempty"`
 	Uses     []Interface `json:"uses,omitempty"`
@@ -303,8 +303,8 @@ type Heartbeat struct {
 	Version string `json:"version,omitempty"`
 	Status  string `json:"status"`
 	Detail  string `json:"detail,omitempty"`
-	// Links says how each of this app's links works from its side (link.go).
-	Links []LinkHealth `json:"links,omitempty"`
+	// Rooms says how each of this app's rooms works from its side (room.go).
+	Rooms []RoomHealth `json:"rooms,omitempty"`
 }
 
 // InstallProof is the Hub's short-lived, single-use word that an organization installed an app,

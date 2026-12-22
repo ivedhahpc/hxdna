@@ -9,9 +9,10 @@
 // with exactly one result of four fixed kinds. The four kinds never grow: a new situation is a new
 // capability (app side) or a new outcome → playbook mapping (console side).
 //
-// Every call between the console and an app, both ways, goes over their Hub link (hxdna/hub/linkbus):
-// the Hub's NATS server lets only the two linked apps use it, and linkbus.LinkID tells the
-// receiving side which link a call came in on. Nothing is signed.
+// Every call between the console and an app, both ways, goes over the Hub's app-requests v1 room
+// (hxdna/hub/appbus): the console provides it, the apps use it, and the Hub's NATS server lets only
+// approved members in, each under its own name. appbus.CallerOf tells the receiving side which app
+// called. Nothing is signed.
 package apprequests
 
 import (

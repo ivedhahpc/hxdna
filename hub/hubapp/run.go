@@ -16,12 +16,13 @@ type RunOptions struct {
 	Status func() Heartbeat
 	// Logf receives one line per failure (and when the Hub first accepts the manifest).
 	Logf func(format string, args ...any)
-	// Links, when set, receives this app's approved links (link.go) at the first tick and
-	// whenever they change — approved, revoked, or the other app moved. Called from Run's
-	// goroutine; nil means the app has no links. An error means the app couldn't apply them
-	// (e.g. its database didn't take a revocation): they're handed over again next tick, until
-	// it succeeds, so a revoked link can't stay live because of one failed write.
-	Links func([]Link) error
+	// Rooms, when set, receives the rooms this app was approved into (room.go) at the first tick
+	// and whenever they change — a role approved or revoked, or an app joining or leaving the
+	// other side. Called from Run's goroutine; nil means the app is in no rooms. An error means
+	// the app couldn't apply them (e.g. its database didn't take a revocation): they're handed
+	// over again next tick, until it succeeds, so a revoked role can't stay live because of one
+	// failed write.
+	Rooms func([]Room) error
 }
 
 const defaultHeartbeatEvery = 60 * time.Second
@@ -47,8 +48,8 @@ func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOpti
 	}
 
 	var accepted *Manifest
-	var current []Link
-	linksRead := false
+	var current []Room
+	roomsRead := false
 	tick := func() {
 		callCtx, cancel := context.WithTimeout(ctx, every/2)
 		defer cancel()
@@ -72,15 +73,15 @@ func (c *Client) Run(ctx context.Context, manifest func() Manifest, opts RunOpti
 		if err := c.Heartbeat(callCtx, hb); err != nil {
 			logf("hubapp: heartbeat failed: %v", err)
 		}
-		if opts.Links != nil {
-			links, err := c.Links(callCtx)
+		if opts.Rooms != nil {
+			rooms, err := c.Rooms(callCtx)
 			if err != nil {
-				logf("hubapp: links not read: %v", err)
-			} else if !linksRead || !sameLinks(links, current) {
-				if err := opts.Links(links); err != nil {
-					logf("hubapp: links not applied, trying again next tick: %v", err)
+				logf("hubapp: rooms not read: %v", err)
+			} else if !roomsRead || !sameRooms(rooms, current) {
+				if err := opts.Rooms(rooms); err != nil {
+					logf("hubapp: rooms not applied, trying again next tick: %v", err)
 				} else {
-					current, linksRead = links, true
+					current, roomsRead = rooms, true
 				}
 			}
 		}
