@@ -1,4 +1,4 @@
--- Playbook engine tables — schema version 1 (hxdna/playbook).
+-- Playbook engine tables — schema version 1 (hxdna/lib/playbook).
 --
 -- Each app copies this into its own migrations, then adds its own foreign keys and columns:
 --   organization_id      -> its organizations table   (ON DELETE CASCADE)

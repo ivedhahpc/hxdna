@@ -1,14 +1,14 @@
-# hxdna/sealed
+# hxdna/lib/sealed
 
 Keeps an app's secrets encrypted on disk, and starts the app **locked** until a person unlocks it.
-Shared by Console, Provision and network-app (and the appnex-go template). Its own Go module inside
-the hxdna repo, so workers — which import `hxdna` — never pull it in.
+Shared by Console, Provision and network-app (and the appnex-go template). Part of the hxdna
+module (a tool, not a contract): a worker that doesn't import it never builds it.
 
 ```
-go get github.com/ivedhahpc/hxdna/sealed@v0.1.0
+go get github.com/ivedhahpc/hxdna@latest   # import github.com/ivedhahpc/hxdna/lib/sealed
 ```
 
-(Tagged `sealed/v0.x.y` in the hxdna repo.) Design and reasoning:
+Design and reasoning:
 `docs/architecture/sealed-secrets.md` in the hive docs repo.
 
 ## How it works

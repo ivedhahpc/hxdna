@@ -1,5 +1,5 @@
 // Package provision holds the provisioning line of business's worker contracts — its own Go
-// module inside the hxdna repo, versioned on its own (tags provision/v0.x.y), so the common
+// module inside the hxdna repo, versioned on its own (tags interfaces/provision/v0.x.y), so the common
 // hxdna core never learns provisioning words and a change here never forces every worker to
 // release.
 //

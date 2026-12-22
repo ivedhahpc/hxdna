@@ -1,14 +1,13 @@
-# hxdna/playbook
+# hxdna/lib/playbook
 
-The playbook engine shared by Console and the apps (Provision first). Its own Go module inside
-the hxdna repo, so workers — which import `hxdna` — never pull it in, and hxdna's version keeps
-meaning "the worker protocol changed".
+The playbook engine shared by Console and the apps (Provision first). Part of the hxdna
+module (a tool, not a contract): a worker that doesn't import it never builds it.
 
 ```
-go get github.com/ivedhahpc/hxdna/playbook@v0.2.0
+go get github.com/ivedhahpc/hxdna@latest   # import github.com/ivedhahpc/hxdna/lib/playbook
 ```
 
-(Tagged `playbook/v0.x.y` in the hxdna repo.) Plan and reasoning:
+Plan and reasoning:
 `docs/architecture/playbook-engine-extraction.md` in the hive docs repo.
 
 ## What it does

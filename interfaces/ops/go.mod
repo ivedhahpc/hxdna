@@ -2,7 +2,7 @@ module github.com/ivedhahpc/hxdna/interfaces/ops
 
 go 1.26.3
 
-require github.com/ivedhahpc/hxdna v1.32.0
+require github.com/ivedhahpc/hxdna v1.33.0
 
 require (
 	github.com/go-resty/resty/v2 v2.17.2 // indirect
@@ -19,5 +19,5 @@ require (
 )
 
 // Built against the hxdna next to it in this repo. Consumers ignore replace directives and use
-// the hxdna version required above — tag hxdna v1.32.0 with interfaces/ops/v1.0.0.
+// the hxdna version required above — tag hxdna v1.33.0 with interfaces/ops/v1.0.1.
 replace github.com/ivedhahpc/hxdna => ../..

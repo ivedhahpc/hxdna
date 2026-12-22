@@ -1,14 +1,14 @@
-# hxdna/hubapp
+# hxdna/hub/hubapp
 
 An app's side of the **Hub contract** (v1): sign people in through the Hub, keep checking they
 still have access, verify their API tokens, look up people and organizations, decide access
 requests, prove an install to another app, and report the app's manifest and heartbeat.
 
 ```
-go get github.com/ivedhahpc/hxdna/hubapp@v0.4.0
+go get github.com/ivedhahpc/hxdna@latest   # import github.com/ivedhahpc/hxdna/hub/hubapp
 ```
 
-(Tagged `hubapp/v0.x.y` in the hxdna repo.) Standard library only. The contract itself:
+Part of the hxdna module; the package itself uses the standard library only. The contract itself:
 `docs/architecture/hub-contract.md` in the hive docs repo.
 
 ## The shape of it

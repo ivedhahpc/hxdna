@@ -1,8 +1,8 @@
-module github.com/ivedhahpc/hxdna/provision
+module github.com/ivedhahpc/hxdna/interfaces/provision
 
 go 1.26.3
 
-require github.com/ivedhahpc/hxdna v1.32.0
+require github.com/ivedhahpc/hxdna v1.33.0
 
 require (
 	github.com/go-resty/resty/v2 v2.17.2 // indirect
@@ -19,5 +19,5 @@ require (
 )
 
 // Built against the hxdna next to it in this repo. Consumers ignore replace directives and use
-// the hxdna version required above — tag hxdna v1.32.0 before tagging provision/v0.4.0.
-replace github.com/ivedhahpc/hxdna => ../
+// the hxdna version required above — tag hxdna v1.33.0 with interfaces/provision/v0.5.0.
+replace github.com/ivedhahpc/hxdna => ../..

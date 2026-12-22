@@ -1,6 +1,6 @@
 // Package linkbus carries HTTP calls between two linked apps over the Hub's NATS server.
 //
-// Apps link to each other through the Hub (hxdna/hubapp Links). Each app connects out to the
+// Apps link to each other through the Hub (hxdna/hub/hubapp Links). Each app connects out to the
 // Hub's NATS server (hubapp Link.Bus) as its slug, with its Hub key as the password, so an app
 // behind a firewall or with no web server of its own can still be linked. The Hub lets each app
 // use only its own links' subjects there (Permissions):

@@ -3,8 +3,8 @@
 // server's disk, and the app decrypts into memory only after `-cmd unlock` hands it the passphrase
 // over a Unix socket inside the container.
 //
-// Its own module inside the hxdna repo (like hxdna/playbook), so workers — which import hxdna —
-// never pull it in. Design: docs/architecture/sealed-secrets.md in the hive docs repo.
+// Part of the hxdna module (a tool, not a contract): a worker that doesn't import it never builds it.
+// Design: docs/architecture/sealed-secrets.md in the hive docs repo.
 package sealed
 
 import (

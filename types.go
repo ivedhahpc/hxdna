@@ -61,7 +61,7 @@ func (r HxResult) ToJSON() []byte {
 type Handler func(cmd HxCommand) (any, error)
 
 // PlaybookContract is the Playbook pipeline's contract: the checks and actions a worker offers
-// the playbook engine (hxdna/playbook), which Console and Provision both run. Part of the core
+// the playbook engine (hxdna/lib/playbook), which Console and Provision both run. Part of the core
 // because more than one app uses it; Console's own pipelines (triage, resolver, lookup,
 // diagnose, alerts) are in hxdna/interfaces/ops.
 //
@@ -185,7 +185,7 @@ type Manifest struct {
 	Program string `json:"program,omitempty"`
 	// Extensions carries the contracts that belong to one app or line of business, keyed by
 	// name and version (e.g. "ops/v1" for Console's, "provision.build" for Provision's), each
-	// defined and versioned in its own module (hxdna/interfaces/ops, hxdna/provision) — so this
+	// defined and versioned in its own module (hxdna/interfaces/ops, hxdna/interfaces/provision) — so this
 	// core stays free of their words. Read and written only through that module's helpers.
 	Extensions map[string]json.RawMessage `json:"extensions,omitempty"`
 }

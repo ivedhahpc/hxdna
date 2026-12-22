@@ -1,10 +1,10 @@
-# hxdna/provision
+# hxdna/interfaces/provision
 
 The provisioning line of business's worker contracts. Its own Go module inside the hxdna repo
-(tags `provision/v0.x.y`), so the common hxdna core never learns provisioning words.
+(tags `interfaces/provision/v0.x.y`), so the common hxdna core never learns provisioning words.
 
 ```
-go get github.com/ivedhahpc/hxdna/provision@v0.3.0
+go get github.com/ivedhahpc/hxdna/interfaces/provision@v0.5.0
 ```
 
 Design: `docs/architecture/provision-contracts.md` in the hive docs repo.

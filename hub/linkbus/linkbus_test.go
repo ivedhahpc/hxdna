@@ -18,7 +18,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
 
-	"github.com/ivedhahpc/hxdna/linkbus"
+	"github.com/ivedhahpc/hxdna/hub/linkbus"
 	"github.com/ivedhahpc/hxdna/natsauth"
 )
 

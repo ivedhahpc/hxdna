@@ -13,7 +13,7 @@ import (
 // the link here and the two talk over the Hub's NATS server (Link.Bus): every app connects out to
 // it, so an app behind a firewall, or one with no web server at all, can still be linked. The Hub
 // lets each app use only its own links' subjects there. Revoking a link takes it out of Links and
-// out of both apps' NATS permissions. The hxdna/linkbus package carries HTTP calls over a link.
+// out of both apps' NATS permissions. The hxdna/hub/linkbus package carries HTTP calls over a link.
 
 // Interface is something one app provides and another uses, e.g. {Name: "app-requests",
 // Version: 1}. Name: lowercase letters, digits and "-". Version is the major version: a link
