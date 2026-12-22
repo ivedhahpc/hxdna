@@ -3,15 +3,14 @@ package provision
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/ivedhahpc/hxdna/worker"
 	"slices"
-
-	"github.com/ivedhahpc/hxdna"
 )
 
 // BuildContractVersion is the BuildContract version this package describes.
 const BuildContractVersion = 1
 
-// BuildExtension is the key BuildContract is stored under in hxdna.Manifest.Extensions.
+// BuildExtension is the key BuildContract is stored under in worker.Manifest.Extensions.
 const BuildExtension = "provision.build"
 
 // Commands every BuildContract worker registers (required).
@@ -63,7 +62,7 @@ type BuildContract struct {
 func (c BuildContract) Has(ability string) bool { return slices.Contains(c.Optional, ability) }
 
 // SetBuildContract stores c in m.Extensions. Fails on an unknown ability.
-func SetBuildContract(m *hxdna.Manifest, c BuildContract) error {
+func SetBuildContract(m *worker.Manifest, c BuildContract) error {
 	if c.Version == 0 {
 		c.Version = BuildContractVersion
 	}
@@ -84,7 +83,7 @@ func SetBuildContract(m *hxdna.Manifest, c BuildContract) error {
 }
 
 // BuildContractOf reads a worker's BuildContract from its manifest; nil when it declares none.
-func BuildContractOf(m hxdna.Manifest) (*BuildContract, error) {
+func BuildContractOf(m worker.Manifest) (*BuildContract, error) {
 	raw, ok := m.Extensions[BuildExtension]
 	if !ok {
 		return nil, nil
@@ -99,7 +98,7 @@ func BuildContractOf(m hxdna.Manifest) (*BuildContract, error) {
 // MissingCommands lists the commands m's BuildContract needs but m doesn't register — for a
 // worker's own test (keep the manifest honest) and for the control plane before it offers the
 // platform. Empty when nothing is missing or m declares no BuildContract.
-func MissingCommands(m hxdna.Manifest) []string {
+func MissingCommands(m worker.Manifest) []string {
 	c, err := BuildContractOf(m)
 	if err != nil || c == nil {
 		return nil

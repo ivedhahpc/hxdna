@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/ivedhahpc/hxdna"
+	"github.com/ivedhahpc/hxdna/worker"
 )
 
 // Dispatcher is how the app reaches its workers.
@@ -16,11 +16,11 @@ type Dispatcher interface {
 	// has no manifest, or doesn't offer key (FindEntry builds that error from a manifest).
 	// Read again before every send, not only when the step was saved: a worker that has withdrawn
 	// a command must not have it run anyway.
-	Entry(ctx context.Context, orgID, workerID uuid.UUID, stepType, key string) (*hxdna.ContractEntry, error)
+	Entry(ctx context.Context, orgID, workerID uuid.UUID, stepType, key string) (*worker.ContractEntry, error)
 	// Send sends cmd to the worker and waits up to timeout for its HxResult, returning the result's
 	// Data as an object. A worker that answers Success false is an error with its message.
 	// run is the run the command belongs to (an app may read run.Ext, e.g. to pick the worker).
-	Send(ctx context.Context, run *Run, workerID uuid.UUID, cmd hxdna.HxCommand, timeout time.Duration) (map[string]any, error)
+	Send(ctx context.Context, run *Run, workerID uuid.UUID, cmd worker.HxCommand, timeout time.Duration) (map[string]any, error)
 }
 
 // WorkerResolver is optional: a Dispatcher implements it when its check and action steps may leave
@@ -40,8 +40,8 @@ type WorkerResolver interface {
 
 // FindEntry finds key in manifest's PlaybookContract list for stepType (Checks for a check, Actions
 // otherwise). workerName is only for the error message.
-func FindEntry(manifest hxdna.Manifest, workerName, stepType, key string) (*hxdna.ContractEntry, error) {
-	var list []hxdna.ContractEntry
+func FindEntry(manifest worker.Manifest, workerName, stepType, key string) (*worker.ContractEntry, error) {
+	var list []worker.ContractEntry
 	kind := "action"
 	if pc := manifest.PlaybookContract; pc != nil {
 		list = pc.Actions
@@ -85,7 +85,7 @@ func (e *Engine) dispatch(ctx context.Context, run *Run, step *Step, workerID uu
 	if _, err := e.dispatcher.Entry(ctx, run.OrganizationID, workerID, step.StepType, *step.CommandKey); err != nil {
 		return nil, err
 	}
-	cmd := hxdna.HxCommand{
+	cmd := worker.HxCommand{
 		CommandKey: *step.CommandKey,
 		RequestID:  uuid.New().String(),
 		ResourceID: run.ResourceID,

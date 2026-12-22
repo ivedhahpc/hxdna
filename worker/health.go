@@ -1,4 +1,4 @@
-package hxdna
+package worker
 
 // HealthStatus is the verified state of one external dependency a worker checks
 // against the live system it integrates with — distinct from ping, which only

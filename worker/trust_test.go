@@ -1,4 +1,4 @@
-package hxdna
+package worker
 
 import (
 	"crypto/ecdsa"

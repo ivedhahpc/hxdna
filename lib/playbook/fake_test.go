@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/ivedhahpc/hxdna"
+	"github.com/ivedhahpc/hxdna/worker"
 )
 
 // memStore is an in-memory Store following the rules a SQL Store must (see ActionClaim).
@@ -222,13 +222,13 @@ func (s *memStore) ListRunSteps(_ context.Context, runID uuid.UUID) ([]*RunStep,
 type fakeWorker struct {
 	mu       sync.Mutex
 	org      uuid.UUID
-	manifest hxdna.Manifest
-	answer   map[string]func(cmd hxdna.HxCommand) (map[string]any, error)
-	sent     []hxdna.HxCommand
+	manifest worker.Manifest
+	answer   map[string]func(cmd worker.HxCommand) (map[string]any, error)
+	sent     []worker.HxCommand
 	sentTo   []uuid.UUID
 }
 
-func (w *fakeWorker) Entry(_ context.Context, org, _ uuid.UUID, stepType, key string) (*hxdna.ContractEntry, error) {
+func (w *fakeWorker) Entry(_ context.Context, org, _ uuid.UUID, stepType, key string) (*worker.ContractEntry, error) {
 	if org != w.org {
 		return nil, validationErr("worker not found")
 	}
@@ -237,7 +237,7 @@ func (w *fakeWorker) Entry(_ context.Context, org, _ uuid.UUID, stepType, key st
 	return FindEntry(w.manifest, "fake", stepType, key)
 }
 
-func (w *fakeWorker) Send(_ context.Context, _ *Run, workerID uuid.UUID, cmd hxdna.HxCommand, _ time.Duration) (map[string]any, error) {
+func (w *fakeWorker) Send(_ context.Context, _ *Run, workerID uuid.UUID, cmd worker.HxCommand, _ time.Duration) (map[string]any, error) {
 	w.mu.Lock()
 	w.sent = append(w.sent, cmd)
 	w.sentTo = append(w.sentTo, workerID)

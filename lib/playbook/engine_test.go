@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/ivedhahpc/hxdna"
+	hxworker "github.com/ivedhahpc/hxdna/worker"
 )
 
 func strp(s string) *string { return &s }
@@ -26,15 +26,15 @@ func newHarness(t *testing.T, hooks Hooks) *harness {
 	org := uuid.New()
 	w := &fakeWorker{
 		org: org,
-		manifest: hxdna.Manifest{PlaybookContract: &hxdna.PlaybookContract{
-			Checks:  []hxdna.ContractEntry{{ActionKey: "bmc_answering"}},
-			Actions: []hxdna.ContractEntry{{ActionKey: "power_reset", InputSchema: hxdna.InputSchema{"note": "string"}}},
+		manifest: hxworker.Manifest{PlaybookContract: &hxworker.PlaybookContract{
+			Checks:  []hxworker.ContractEntry{{ActionKey: "bmc_answering"}},
+			Actions: []hxworker.ContractEntry{{ActionKey: "power_reset", InputSchema: hxworker.InputSchema{"note": "string"}}},
 		}},
-		answer: map[string]func(hxdna.HxCommand) (map[string]any, error){
-			"bmc_answering": func(hxdna.HxCommand) (map[string]any, error) {
+		answer: map[string]func(hxworker.HxCommand) (map[string]any, error){
+			"bmc_answering": func(hxworker.HxCommand) (map[string]any, error) {
 				return map[string]any{"passed": true, "reason": "power is on", "power": "on"}, nil
 			},
-			"power_reset": func(cmd hxdna.HxCommand) (map[string]any, error) {
+			"power_reset": func(cmd hxworker.HxCommand) (map[string]any, error) {
 				return map[string]any{"host": cmd.ResourceID, "note": cmd.Params["note"]}, nil
 			},
 		},
@@ -91,7 +91,7 @@ func TestRunNowChecksThenActions(t *testing.T) {
 
 func TestRunNowCheckFailsNothingActs(t *testing.T) {
 	h := newHarness(t, Hooks{})
-	h.w.answer["bmc_answering"] = func(hxdna.HxCommand) (map[string]any, error) {
+	h.w.answer["bmc_answering"] = func(hxworker.HxCommand) (map[string]any, error) {
 		return map[string]any{"passed": false, "reason": "BMC not answering"}, nil
 	}
 	p := h.store.addPlaybook(h.org, "Power cycle", h.check("bmc", "bmc_answering"), h.action("reset", "power_reset", nil))

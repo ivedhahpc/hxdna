@@ -13,10 +13,10 @@ Design: `docs/architecture/provision-contracts.md` in the hive docs repo.
 
 - **BuildContract** (virtual machines): the commands every VM worker registers
   (`RequiredCommands`), optional abilities (`resize`, `reimage`, `snapshot`, `console`), and the
-  `platform_options` keys a worker accepts. Stored in `hxdna.Manifest.Extensions["provision.build"]`
+  `platform_options` keys a worker accepts. Stored in `worker.Manifest.Extensions["provision.build"]`
   via `SetBuildContract` / `BuildContractOf`.
 - **BuildRequest**: the build's values as params (`Params`, control-plane side) and parsed and
-  checked (`ParseBuildRequest`, worker side). Bad values come back `hxdna.Terminal`.
+  checked (`ParseBuildRequest`, worker side). Bad values come back `worker.Terminal`.
 - **Bootstrap key**: `BootstrapKeyLine` builds the one-time key line Provision puts on a new VM
   (`bootstrap_key`, installed beside `ssh_keys`): its forced command runs only the script whose SHA-256 it
   pins, and the line ends with `BootstrapComment(build_id)` so the setup can delete it.
@@ -30,7 +30,7 @@ Design: `docs/architecture/provision-contracts.md` in the hive docs repo.
 ## In a worker
 
 ```go
-m := hxdna.Manifest{WorkerType: "proxmox-worker", Commands: cmds}
+m := worker.Manifest{WorkerType: "proxmox-worker", Commands: cmds}
 _ = provision.SetBuildContract(&m, provision.BuildContract{
     Optional:        []string{provision.AbilityConsole},
     PlatformOptions: []string{"storage"},
@@ -41,7 +41,7 @@ if missing := provision.MissingCommands(m); len(missing) > 0 { t.Fatal(missing) 
 
 // in a handler
 req, err := provision.ParseBuildRequest(cmd.Params, []string{"storage"})
-if err != nil { return nil, err } // already hxdna.Terminal
+if err != nil { return nil, err } // already worker.Terminal
 ```
 
 ## Not here yet

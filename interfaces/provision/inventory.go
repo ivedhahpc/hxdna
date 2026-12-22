@@ -3,8 +3,7 @@ package provision
 import (
 	"encoding/json"
 	"fmt"
-
-	"github.com/ivedhahpc/hxdna"
+	"github.com/ivedhahpc/hxdna/worker"
 )
 
 // The Inventory contract: "what exists, in what state, with which labels". A worker that can
@@ -44,11 +43,11 @@ type InventoryResult struct {
 	Items []InventoryItem `json:"items"`
 }
 
-// InventoryExtension is the key InventoryContract is stored under in hxdna.Manifest.Extensions.
+// InventoryExtension is the key InventoryContract is stored under in worker.Manifest.Extensions.
 const InventoryExtension = "provision.inventory"
 
 // SetInventoryContract stores c in m.Extensions.
-func SetInventoryContract(m *hxdna.Manifest, c InventoryContract) error {
+func SetInventoryContract(m *worker.Manifest, c InventoryContract) error {
 	if c.Version == 0 {
 		c.Version = InventoryContractVersion
 	}
@@ -65,7 +64,7 @@ func SetInventoryContract(m *hxdna.Manifest, c InventoryContract) error {
 
 // InventoryContractOf reads a worker's InventoryContract from its manifest; nil when it
 // declares none.
-func InventoryContractOf(m hxdna.Manifest) (*InventoryContract, error) {
+func InventoryContractOf(m worker.Manifest) (*InventoryContract, error) {
 	raw, ok := m.Extensions[InventoryExtension]
 	if !ok {
 		return nil, nil

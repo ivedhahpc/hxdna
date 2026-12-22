@@ -2,21 +2,20 @@ package ops
 
 import (
 	"encoding/json"
+	"github.com/ivedhahpc/hxdna/worker"
 	"strings"
 	"testing"
-
-	"github.com/ivedhahpc/hxdna"
 )
 
 // Console reads the diagnose contract and every diagnosis by JSON name. Pin them.
 // A DiagnoseEntry's ContractEntry fields sit at the top level, beside its own.
 func TestDiagnoseWireNames(t *testing.T) {
 	m := Contract{
-		Triage: []TriageEntry{{ContractEntry: hxdna.ContractEntry{ActionKey: "triage"}, PossibleOutcomes: []TriageOutcomeDescriptor{
+		Triage: []TriageEntry{{ContractEntry: worker.ContractEntry{ActionKey: "triage"}, PossibleOutcomes: []TriageOutcomeDescriptor{
 			{Value: "maintenance_required", Triggers: []string{"agent_down"}},
 		}}},
 		Diagnose: []DiagnoseEntry{{
-			ContractEntry:  hxdna.ContractEntry{ActionKey: "diagnose_agent"},
+			ContractEntry:  worker.ContractEntry{ActionKey: "diagnose_agent"},
 			Triggers:       []string{"agent_down"},
 			PossibleCauses: []CauseDescriptor{{Value: "cert_expired", FixOwner: FixOwnerPlatform, Description: "d"}},
 		}},
@@ -164,7 +163,7 @@ func TestAlertPolicyTimingFor(t *testing.T) {
 // A worker with no diagnoses sends no diagnose list, and its entries carry no triggers.
 func TestDiagnoseOmittedWhenEmpty(t *testing.T) {
 	raw, err := json.Marshal(Contract{Triage: []TriageEntry{{
-		ContractEntry: hxdna.ContractEntry{ActionKey: "triage"}, PossibleOutcomes: []TriageOutcomeDescriptor{{Value: "ok"}},
+		ContractEntry: worker.ContractEntry{ActionKey: "triage"}, PossibleOutcomes: []TriageOutcomeDescriptor{{Value: "ok"}},
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -178,10 +177,10 @@ func TestDiagnoseOmittedWhenEmpty(t *testing.T) {
 
 // Set puts the contract under ops/v1, beside any other extension, and From reads it back.
 func TestSetAndFrom(t *testing.T) {
-	m := hxdna.Manifest{WorkerType: "w", Extensions: map[string]json.RawMessage{"provision.build": json.RawMessage(`{}`)}}
+	m := worker.Manifest{WorkerType: "w", Extensions: map[string]json.RawMessage{"provision.build": json.RawMessage(`{}`)}}
 	c := Contract{
-		Triage:           []TriageEntry{{ContractEntry: hxdna.ContractEntry{ActionKey: "triage"}, PossibleOutcomes: []TriageOutcomeDescriptor{{Value: "ok"}}}},
-		Lookup:           []LookupEntry{{ContractEntry: hxdna.ContractEntry{ActionKey: "find"}, SensitiveFields: []string{"customer_name"}}},
+		Triage:           []TriageEntry{{ContractEntry: worker.ContractEntry{ActionKey: "triage"}, PossibleOutcomes: []TriageOutcomeDescriptor{{Value: "ok"}}}},
+		Lookup:           []LookupEntry{{ContractEntry: worker.ContractEntry{ActionKey: "find"}, SensitiveFields: []string{"customer_name"}}},
 		Alerts:           &AlertPolicy{RecheckIntervalSeconds: 600, MaxRetries: 2},
 		EnrichCommandKey: "find",
 	}
@@ -200,7 +199,7 @@ func TestSetAndFrom(t *testing.T) {
 			t.Errorf("manifest JSON missing %s: %s", want, raw)
 		}
 	}
-	var back hxdna.Manifest
+	var back worker.Manifest
 	if err := json.Unmarshal(raw, &back); err != nil {
 		t.Fatal(err)
 	}
@@ -216,11 +215,11 @@ func TestSetAndFrom(t *testing.T) {
 
 // No ops/v1 is the zero Contract; a bad alert policy is refused by Set.
 func TestFromNoneAndSetInvalid(t *testing.T) {
-	c, err := From(hxdna.Manifest{})
+	c, err := From(worker.Manifest{})
 	if err != nil || c.Alerts != nil || len(c.Triage) != 0 {
 		t.Errorf("From(no extension) = %+v, %v", c, err)
 	}
-	var m hxdna.Manifest
+	var m worker.Manifest
 	if err := Set(&m, Contract{Alerts: &AlertPolicy{}}); err == nil {
 		t.Error("Set accepted an alert policy with no recheck interval")
 	}

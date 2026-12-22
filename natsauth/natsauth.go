@@ -4,7 +4,7 @@
 // and what it may use.
 //
 // A worker connects as user = its worker ID, password = the key issued at enrollment
-// (hxdna.State.NATSOptions). The control plane stores only HashKey of that key. On connect the
+// (worker.State.NATSOptions). The control plane stores only HashKey of that key. On connect the
 // NATS server asks Serve's handler; the handler looks the worker up through the control
 // plane's own Lookup, checks the key and that the worker is active, and answers with a user
 // JWT allowing only that worker's own subjects (WorkerPermissions). Anything else is refused,
@@ -34,7 +34,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ivedhahpc/hxdna"
+	"github.com/ivedhahpc/hxdna/worker"
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
@@ -107,8 +107,8 @@ func HashKey(key string) string {
 // subject token — the authorizer checks this before calling it.
 func WorkerPermissions(prefix, orgID, workerID string) jwt.Permissions {
 	var p jwt.Permissions
-	p.Sub.Allow.Add(hxdna.WorkerSubject(prefix, orgID, workerID, "cmd.>"))
-	p.Pub.Allow.Add(hxdna.WorkerSubject(prefix, orgID, workerID, ">"))
+	p.Sub.Allow.Add(worker.WorkerSubject(prefix, orgID, workerID, "cmd.>"))
+	p.Pub.Allow.Add(worker.WorkerSubject(prefix, orgID, workerID, ">"))
 	p.Resp = &jwt.ResponsePermission{MaxMsgs: 1, Expires: ReplyWindow}
 	return p
 }
@@ -149,7 +149,7 @@ type Config struct {
 	// with no responders, as for an offline worker.
 	//
 	// Set it only once this control plane's commands carry a reply subject under the worker's
-	// own subjects (hxdna.WorkerSubject(…, "result."+requestID)), not a _INBOX one: a worker may
+	// own subjects (worker.WorkerSubject(…, "result."+requestID)), not a _INBOX one: a worker may
 	// answer an _INBOX reply only on the connection the command arrived on, so a command still
 	// running when its session expires would lose its result.
 	SessionTTL time.Duration

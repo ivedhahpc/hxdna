@@ -1,8 +1,10 @@
-package hxdna
+package worker
 
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/ivedhahpc/hxdna/lib/logger"
+	"github.com/ivedhahpc/hxdna/lib/netaddr"
 	"os"
 	"os/signal"
 	"runtime"
@@ -111,10 +113,10 @@ func (r *Router) Serve(cfg ServeConfig) error {
 	if serviceName == "" {
 		serviceName = "worker"
 	}
-	if err := SetupLogger(serviceName, cfg.Version, cfg.LogLevel, cfg.LogMode); err != nil {
+	if err := logger.SetupLogger(serviceName, cfg.Version, cfg.LogLevel, cfg.LogMode); err != nil {
 		return fmt.Errorf("logger setup failed: %w", err)
 	}
-	log := L()
+	log := logger.L()
 
 	status, err := CheckApproval(s)
 	if err != nil {
@@ -154,7 +156,7 @@ func (r *Router) Serve(cfg ServeConfig) error {
 
 	announce := func(nc *nats.Conn) error {
 		card.AnnouncedAt = time.Now().UTC()
-		card.IPAddress = OutboundIP(s.NatsURL)
+		card.IPAddress = netaddr.OutboundIP(s.NatsURL)
 		b, err := json.Marshal(card)
 		if err != nil {
 			return fmt.Errorf("failed to marshal capability card: %w", err)

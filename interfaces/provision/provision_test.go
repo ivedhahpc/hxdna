@@ -2,10 +2,9 @@ package provision
 
 import (
 	"errors"
+	"github.com/ivedhahpc/hxdna/worker"
 	"strings"
 	"testing"
-
-	"github.com/ivedhahpc/hxdna"
 )
 
 const edKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXDNxd/XXSO3ng0jfs2FnlvIdKlto60K2Ws8PxnxbPe ivedha@foreman"
@@ -46,8 +45,8 @@ func TestParseRefusesBadValuesAsTerminal(t *testing.T) {
 			t.Errorf("%v: want an error", p)
 			continue
 		}
-		if hxdna.FailureKindOf(err) != hxdna.FailureTerminal {
-			t.Errorf("%v: want terminal, got %q", p, hxdna.FailureKindOf(err))
+		if worker.FailureKindOf(err) != worker.FailureTerminal {
+			t.Errorf("%v: want terminal, got %q", p, worker.FailureKindOf(err))
 		}
 	}
 	if _, err := ParseBuildRequest(map[string]string{"ip_cidr": "dhcp"}, nil); err != nil {
@@ -74,7 +73,7 @@ func TestParseSSHPublicKeys(t *testing.T) {
 }
 
 func TestManifestExtension(t *testing.T) {
-	m := hxdna.Manifest{WorkerType: "proxmox-worker"}
+	m := worker.Manifest{WorkerType: "proxmox-worker"}
 	if c, err := BuildContractOf(m); c != nil || err != nil {
 		t.Fatalf("no contract: got %v %v", c, err)
 	}
@@ -94,7 +93,7 @@ func TestManifestExtension(t *testing.T) {
 		t.Errorf("missing: %v", missing)
 	}
 	for _, k := range append(RequiredCommands, "resize_instance") {
-		m.Commands = append(m.Commands, hxdna.Command{Key: k})
+		m.Commands = append(m.Commands, worker.Command{Key: k})
 	}
 	if missing := MissingCommands(m); len(missing) != 0 {
 		t.Errorf("all registered, still missing %v", missing)
@@ -113,7 +112,7 @@ func TestBuildLabel(t *testing.T) {
 
 func TestTerminalUnwraps(t *testing.T) {
 	_, err := ParseBuildRequest(map[string]string{"vlan": "0"}, nil)
-	var fe *hxdna.FailureError
+	var fe *worker.FailureError
 	if !errors.As(err, &fe) {
 		t.Fatal("want a FailureError")
 	}

@@ -1,4 +1,4 @@
-package hxdna
+package logger
 
 import (
 	"sync"

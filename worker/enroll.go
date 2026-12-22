@@ -1,9 +1,10 @@
-package hxdna
+package worker
 
 import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/ivedhahpc/hxdna/lib/netaddr"
 	"strings"
 	"time"
 
@@ -96,7 +97,7 @@ func Enroll(bp *BootstrapPayload, req EnrollRequest) (*EnrollResult, error) {
 		Version:     req.Version,
 	}
 	if body.IPAddress == "" {
-		body.IPAddress = OutboundIP(bp.URL)
+		body.IPAddress = netaddr.OutboundIP(bp.URL)
 	}
 
 	client, err := controlClient(bp.CA, 30*time.Second)

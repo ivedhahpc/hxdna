@@ -13,12 +13,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ivedhahpc/hxdna/worker"
 	"regexp"
-
-	"github.com/ivedhahpc/hxdna"
 )
 
-// Extension is the key Contract is stored under in hxdna.Manifest.Extensions.
+// Extension is the key Contract is stored under in worker.Manifest.Extensions.
 const Extension = "ops/v1"
 
 // Contract is everything a worker offers Console, in one place.
@@ -27,7 +26,7 @@ type Contract struct {
 	// return.
 	Triage []TriageEntry `json:"triage,omitempty"`
 	// Resolver lists the actions the resolver can dispatch.
-	Resolver []hxdna.ContractEntry `json:"resolver,omitempty"`
+	Resolver []worker.ContractEntry `json:"resolver,omitempty"`
 	// Lookup declares the actions this worker exposes as eligible steps in a saved Lookup chain
 	// — same self-contained shape as Resolver (own InputSchema/OutputSchema; ActionKey must
 	// match a real registered handler key, since dispatch is routed by that string). A separate
@@ -59,7 +58,7 @@ type Contract struct {
 
 // TriageEntry is one triage command: an action, plus the outcomes it can return.
 type TriageEntry struct {
-	hxdna.ContractEntry
+	worker.ContractEntry
 	// PossibleOutcomes is the full set of outcomes this command can return. Each worker type
 	// declares its own vocabulary here, with a description per outcome; Console uses the Value
 	// to offer a real choice of named outcomes instead of free text that has to coincidentally
@@ -69,7 +68,7 @@ type TriageEntry struct {
 
 // LookupEntry is one action offered to saved Lookup chains.
 type LookupEntry struct {
-	hxdna.ContractEntry
+	worker.ContractEntry
 	// SensitiveFields names the OutputSchema keys that carry customer- or environment-
 	// identifying data the worker author does not want forwarded to a third-party AI call —
 	// e.g. a NetBox lookup's "customer_name". The worker is the sole authority on which of its
@@ -82,7 +81,7 @@ type LookupEntry struct {
 
 // Set stores c in m.Extensions. Fails on an invalid alert policy: a bad contract is the
 // worker's own bug, so it refuses to start rather than announce it.
-func Set(m *hxdna.Manifest, c Contract) error {
+func Set(m *worker.Manifest, c Contract) error {
 	if c.Alerts != nil {
 		if err := c.Alerts.Validate(); err != nil {
 			return fmt.Errorf("ops: %w", err)
@@ -100,7 +99,7 @@ func Set(m *hxdna.Manifest, c Contract) error {
 }
 
 // From reads a worker's Contract from its manifest; the zero Contract when it declares none.
-func From(m hxdna.Manifest) (Contract, error) {
+func From(m worker.Manifest) (Contract, error) {
 	var c Contract
 	raw, ok := m.Extensions[Extension]
 	if !ok {
@@ -159,7 +158,7 @@ type TriageResponse struct {
 // Triggers is reached only through another entry's DiagnosisResult.Next. Its own type, not more
 // fields on ContractEntry, so diagnose-only fields can't ride along into another pipeline's list.
 type DiagnoseEntry struct {
-	hxdna.ContractEntry
+	worker.ContractEntry
 	// Triggers are the triage triggers this entry diagnoses.
 	Triggers []string `json:"triggers,omitempty"`
 	// PossibleCauses is every cause this entry can return, each with who fixes it.
@@ -289,7 +288,7 @@ type TriageOutcomeDescriptor struct {
 	// outcome. Optional — omit for outcomes with no fields worth surfacing this way. Nothing
 	// enforces these paths actually resolve against real evidence; keeping them accurate is the
 	// worker author's responsibility, same as every other manifest declaration.
-	EvidenceFields hxdna.InputSchema `json:"evidence_fields,omitempty"`
+	EvidenceFields worker.InputSchema `json:"evidence_fields,omitempty"`
 
 	// Triggers is every TriageOutcome.Trigger this outcome can come with — the specific fault
 	// behind it (e.g. outcome maintenance_required, triggers gpus_missing, runpod_service_down).

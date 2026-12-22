@@ -5,13 +5,12 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"github.com/ivedhahpc/hxdna/worker"
 	"net"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/ivedhahpc/hxdna"
 )
 
 // Param keys of a build request. Provision decides every value (image, size, network, keys);
@@ -90,7 +89,7 @@ func (r BuildRequest) Params() map[string]string {
 
 // ParseBuildRequest reads a build request from HxCommand params (the worker's side), checking
 // the format of every value sent. acceptedOptions are the platform_options keys this worker
-// declared; any other is refused. Every error is hxdna.Terminal: the request itself is wrong,
+// declared; any other is refused. Every error is worker.Terminal: the request itself is wrong,
 // so repeating it won't help. Which fields a step requires is the step's own check.
 func ParseBuildRequest(params map[string]string, acceptedOptions []string) (BuildRequest, error) {
 	p := map[string]string{}
@@ -102,7 +101,7 @@ func ParseBuildRequest(params map[string]string, acceptedOptions []string) (Buil
 		IPCIDR: p[ParamIPCIDR], Gateway: p[ParamGateway], Nameserver: p[ParamNameserver], Hostname: p[ParamHostname],
 	}
 	bad := func(format string, a ...any) (BuildRequest, error) {
-		return BuildRequest{}, hxdna.Terminal(fmt.Errorf(format, a...))
+		return BuildRequest{}, worker.Terminal(fmt.Errorf(format, a...))
 	}
 
 	var err error
@@ -144,12 +143,12 @@ func ParseBuildRequest(params map[string]string, acceptedOptions []string) (Buil
 	}
 	if p[ParamSSHKeys] != "" {
 		if r.SSHKeys, err = ParseSSHPublicKeys(p[ParamSSHKeys]); err != nil {
-			return BuildRequest{}, hxdna.Terminal(err)
+			return BuildRequest{}, worker.Terminal(err)
 		}
 	}
 	if line := strings.TrimSpace(p[ParamBootstrapKey]); line != "" {
 		if err := ParseBootstrapKey(line, r.BuildID); err != nil {
-			return BuildRequest{}, hxdna.Terminal(err)
+			return BuildRequest{}, worker.Terminal(err)
 		}
 		r.BootstrapKey = line
 	}
