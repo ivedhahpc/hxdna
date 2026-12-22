@@ -1,4 +1,18 @@
-package hxdna
+// Package apprequests is the app-requests v1 interface: the contract between the console (Console)
+// and an app (Provision, Network) for work the console hands over. It is its own module, versioned
+// on its own: a change here concerns only the apps that speak app-requests, never every worker. Design: docs/architecture/app-handoff.md in the docs repo.
+//
+// The console owns tickets: an app may see the ticket a request is about (Context.Ticket), but never
+// writes to the ticketing system — what it reports goes back through the console. A request carries
+// a request ID, a capability, the resource it's about (when the console knows it), any inputs, and
+// plain facts with the ticket. The app answers at once (accepted or rejected), may send updates, and ends
+// with exactly one result of four fixed kinds. The four kinds never grow: a new situation is a new
+// capability (app side) or a new outcome → playbook mapping (console side).
+//
+// Every call between the console and an app, both ways, goes over their Hub link (hxdna/linkbus):
+// the Hub's NATS server lets only the two linked apps use it, and linkbus.LinkID tells the
+// receiving side which link a call came in on. Nothing is signed.
+package apprequests
 
 import (
 	"encoding/json"
@@ -11,52 +25,42 @@ import (
 	"unicode/utf8"
 )
 
-// App Requests — the contract between the console (Console) and an app (Provision, Network) for work
-// the console hands over. Design: docs/architecture/app-handoff.md in the docs repo.
-//
-// The console owns tickets: an app may see the ticket a request is about (Context.Ticket), but never
-// writes to the ticketing system — what it reports goes back through the console. A request carries
-// a request ID, a capability, the resource it's about (when the console knows it), any inputs, and
-// plain facts with the ticket. The app answers at once (accepted or rejected), may send updates, and ends
-// with exactly one result of four fixed kinds. The four kinds never grow: a new situation is a new
-// capability (app side) or a new outcome → playbook mapping (console side).
-//
-// Every call between the console and an app, both ways, goes over their Hub link (hxdna/linkbus):
-// the Hub's NATS server lets only the two linked apps use it, and linkbus.LinkID tells the
-// receiving side which link a call came in on. Nothing is signed.
+// InputSchema declares the inputs a capability accepts, as name → human-readable type or
+// description. Its own type, so this contract doesn't depend on the worker core.
+type InputSchema map[string]string
 
 // App capability kinds.
 const (
-	// AppCapabilityRead looks only — it changes nothing.
-	AppCapabilityRead = "read"
-	// AppCapabilityWrite changes something; the console gets approval before it sends one.
-	AppCapabilityWrite = "write"
-	// AppCapabilityTask puts work in front of a person in the app (an order to fulfil); the app
+	// CapabilityRead looks only — it changes nothing.
+	CapabilityRead = "read"
+	// CapabilityWrite changes something; the console gets approval before it sends one.
+	CapabilityWrite = "write"
+	// CapabilityTask puts work in front of a person in the app (an order to fulfil); the app
 	// itself changes nothing because of it. The person answers — resolved when they've done it —
 	// so the console needs no approval to send one.
-	AppCapabilityTask = "task"
+	CapabilityTask = "task"
 )
 
-// AppResultKind is how a request ended — one of four, fixed.
-type AppResultKind string
+// ResultKind is how a request ended — one of four, fixed.
+type ResultKind string
 
 const (
-	// AppResultResolved: the app did it; Evidence says what it found or changed.
-	AppResultResolved AppResultKind = "resolved"
-	// AppResultDiagnosed: the app found the cause and changed nothing; Outcome is what it recommends.
+	// ResultResolved: the app did it; Evidence says what it found or changed.
+	ResultResolved ResultKind = "resolved"
+	// ResultDiagnosed: the app found the cause and changed nothing; Outcome is what it recommends.
 	// The console sets it as the log's outcome and its resolver decides what runs next.
-	AppResultDiagnosed AppResultKind = "diagnosed"
-	// AppResultNeedsHuman: the app tried, or can't decide; Note says why. A person takes it.
-	AppResultNeedsHuman AppResultKind = "needs_human"
-	// AppResultRejected: not this app's, bad inputs, or not installed for the org. A person takes it.
-	AppResultRejected AppResultKind = "rejected"
+	ResultDiagnosed ResultKind = "diagnosed"
+	// ResultNeedsHuman: the app tried, or can't decide; Note says why. A person takes it.
+	ResultNeedsHuman ResultKind = "needs_human"
+	// ResultRejected: not this app's, bad inputs, or not installed for the org. A person takes it.
+	ResultRejected ResultKind = "rejected"
 )
 
-// AppResultKinds is every kind, in order.
-var AppResultKinds = []AppResultKind{AppResultResolved, AppResultDiagnosed, AppResultNeedsHuman, AppResultRejected}
+// ResultKinds is every kind, in order.
+var ResultKinds = []ResultKind{ResultResolved, ResultDiagnosed, ResultNeedsHuman, ResultRejected}
 
-func (k AppResultKind) valid() bool {
-	for _, v := range AppResultKinds {
+func (k ResultKind) valid() bool {
+	for _, v := range ResultKinds {
 		if k == v {
 			return true
 		}
@@ -69,18 +73,18 @@ var (
 	appOutcomeRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 )
 
-// AppCapability is one thing an app can be asked to do, as it lists it in its manifest. The console
+// Capability is one thing an app can be asked to do, as it lists it in its manifest. The console
 // offers it in the playbook editor and maps its outcomes to playbooks.
-type AppCapability struct {
+type Capability struct {
 	Key         string `json:"key"`
 	DisplayName string `json:"display_name"`
 	Description string `json:"description"`
-	// Kind is AppCapabilityRead, AppCapabilityWrite or AppCapabilityTask.
+	// Kind is CapabilityRead, CapabilityWrite or CapabilityTask.
 	Kind string `json:"kind"`
 	// Inputs declares the inputs it takes (same idiom as a worker command's InputSchema).
 	Inputs InputSchema `json:"inputs,omitempty"`
 	// ResultKinds are the kinds it may answer with. Rejected is always allowed, listed or not.
-	ResultKinds []AppResultKind `json:"result_kinds"`
+	ResultKinds []ResultKind `json:"result_kinds"`
 	// Outcomes are what a diagnosed result may recommend — required when it can answer diagnosed.
 	Outcomes []string `json:"outcomes,omitempty"`
 	// MaxHours is how long it may take before the console counts the request overdue.
@@ -88,17 +92,17 @@ type AppCapability struct {
 }
 
 // Validate checks a capability as an app declares it.
-func (c AppCapability) Validate() error {
+func (c Capability) Validate() error {
 	if !appKeyRe.MatchString(c.Key) {
 		return fmt.Errorf("capability key %q: lowercase letters, digits and _, starting with a letter", c.Key)
 	}
-	if c.Kind != AppCapabilityRead && c.Kind != AppCapabilityWrite && c.Kind != AppCapabilityTask {
+	if c.Kind != CapabilityRead && c.Kind != CapabilityWrite && c.Kind != CapabilityTask {
 		return fmt.Errorf("capability %s: kind must be read, write or task", c.Key)
 	}
 	if len(c.ResultKinds) == 0 {
 		return fmt.Errorf("capability %s: declare at least one result kind", c.Key)
 	}
-	seen := map[AppResultKind]bool{}
+	seen := map[ResultKind]bool{}
 	for _, k := range c.ResultKinds {
 		if !k.valid() {
 			return fmt.Errorf("capability %s: unknown result kind %q", c.Key, k)
@@ -109,10 +113,10 @@ func (c AppCapability) Validate() error {
 		seen[k] = true
 	}
 	// A read capability changes nothing, so it can't report that it resolved anything.
-	if c.Kind == AppCapabilityRead && seen[AppResultResolved] {
+	if c.Kind == CapabilityRead && seen[ResultResolved] {
 		return fmt.Errorf("capability %s: a read capability changes nothing — it can't answer resolved (use diagnosed)", c.Key)
 	}
-	if seen[AppResultDiagnosed] && len(c.Outcomes) == 0 {
+	if seen[ResultDiagnosed] && len(c.Outcomes) == 0 {
 		return fmt.Errorf("capability %s: it can answer diagnosed, so list the outcomes it may recommend", c.Key)
 	}
 	outcomes := map[string]bool{}
@@ -131,9 +135,9 @@ func (c AppCapability) Validate() error {
 	return nil
 }
 
-// AppRequestContext is plain facts the app may show or use — what was seen, since when, and the
+// Context is plain facts the app may show or use — what was seen, since when, and the
 // ticket it's about.
-type AppRequestContext struct {
+type Context struct {
 	// Symptom is the console's word for what's wrong (its triage outcome), e.g. needs_rebuild.
 	Symptom string `json:"symptom,omitempty"`
 	// Detail is one line of what was seen.
@@ -143,16 +147,16 @@ type AppRequestContext struct {
 	// Ticket is the ticket the request is about, to show and link to. The app only reads it: it
 	// never writes to the ticketing system — what it reports goes back through the console, which
 	// posts it on the ticket. Nil for a request with no ticket.
-	Ticket *AppRequestTicket `json:"ticket,omitempty"`
+	Ticket *Ticket `json:"ticket,omitempty"`
 }
 
-// AppRequestTicket is the ticket an app request is about, as the ticketing system holds it. The app
+// Ticket is the ticket an app request is about, as the ticketing system holds it. The app
 // reads it and makes its own sense of it — the console doesn't interpret the ticket for the app.
 //
 // Every field is the ticketing system's own text, as-is: Status "Open" on one system is "New" on
 // another, Priority "High" here is "2 - High" there. Show it or read it; don't compare it against a
 // fixed list. Each is "" (or nil) when the ticketing system doesn't have it or it couldn't be read.
-type AppRequestTicket struct {
+type Ticket struct {
 	// Number is the ticket's number in the ticketing system, e.g. "48213".
 	Number string `json:"number"`
 	// URL opens the ticket in the ticketing system; empty when the console has no link for it.
@@ -194,7 +198,7 @@ type AppRequestTicket struct {
 const TicketDescriptionMax = 16 << 10
 
 // TicketDescription is s cut to at most TicketDescriptionMax bytes — on a character boundary, ending
-// "…" when anything was cut — for AppRequestTicket.Description.
+// "…" when anything was cut — for Ticket.Description.
 func TicketDescription(s string) string {
 	if len(s) <= TicketDescriptionMax {
 		return s
@@ -207,14 +211,14 @@ func TicketDescription(s string) string {
 	return s[:cut] + more
 }
 
-// MaxAppResourceLen bounds a resource name, on a request or a result — in characters.
-const MaxAppResourceLen = 255
+// MaxResourceLen bounds a resource name, on a request or a result — in characters.
+const MaxResourceLen = 255
 
-// validResource checks a resource name: at most MaxAppResourceLen characters, and no control
+// validResource checks a resource name: at most MaxResourceLen characters, and no control
 // characters (it becomes the ticket's resource, shown in messages and used as a lock key).
 func validResource(r string) error {
-	if utf8.RuneCountInString(r) > MaxAppResourceLen {
-		return fmt.Errorf("resource is at most %d characters", MaxAppResourceLen)
+	if utf8.RuneCountInString(r) > MaxResourceLen {
+		return fmt.Errorf("resource is at most %d characters", MaxResourceLen)
 	}
 	if strings.ContainsFunc(r, unicode.IsControl) {
 		return errors.New("resource has a control character (a newline, a tab…)")
@@ -222,8 +226,8 @@ func validResource(r string) error {
 	return nil
 }
 
-// AppRequest is one piece of work the console sends an app (POST {app}/requests).
-type AppRequest struct {
+// Request is one piece of work the console sends an app (POST {app}/requests).
+type Request struct {
 	RequestID      string `json:"request_id"`
 	OrganizationID string `json:"organization_id"`
 	Capability     string `json:"capability"`
@@ -234,14 +238,14 @@ type AppRequest struct {
 	// Inputs are values an Ask an app playbook step sends, for the inputs the capability declares.
 	// Triage by app sends none: the ticket (Context.Ticket) and Resource are the whole request.
 	Inputs  map[string]string `json:"inputs,omitempty"`
-	Context AppRequestContext `json:"context"`
+	Context Context           `json:"context"`
 	// ReplyBy is when the request counts as overdue without an update or result.
 	ReplyBy time.Time `json:"reply_by"`
 }
 
 // Validate checks a request's shape (the app also checks the org has it installed and the capability
 // is offered).
-func (r AppRequest) Validate() error {
+func (r Request) Validate() error {
 	switch {
 	case strings.TrimSpace(r.RequestID) == "":
 		return errors.New("request_id is required")
@@ -255,31 +259,31 @@ func (r AppRequest) Validate() error {
 	return validResource(r.Resource)
 }
 
-// AppRequestUpdate is a progress note from the app (POST /console/work-requests/{id}/updates). The console
+// Update is a progress note from the app (POST /console/work-requests/{id}/updates). The console
 // posts it on the ticket.
-type AppRequestUpdate struct {
+type Update struct {
 	Text string `json:"text"`
 }
 
-// MaxAppUpdateLen bounds an update's text.
-const MaxAppUpdateLen = 4000
+// MaxUpdateLen bounds an update's text.
+const MaxUpdateLen = 4000
 
 // Validate checks an update.
-func (u AppRequestUpdate) Validate() error {
+func (u Update) Validate() error {
 	t := strings.TrimSpace(u.Text)
 	if t == "" {
 		return errors.New("update text is empty")
 	}
-	if len(t) > MaxAppUpdateLen {
-		return fmt.Errorf("update text is at most %d characters", MaxAppUpdateLen)
+	if len(t) > MaxUpdateLen {
+		return fmt.Errorf("update text is at most %d characters", MaxUpdateLen)
 	}
 	return nil
 }
 
-// AppRequestResult is how a request ended (POST /console/work-requests/{id}/result) — exactly one per
+// Result is how a request ended (POST /console/work-requests/{id}/result) — exactly one per
 // request.
-type AppRequestResult struct {
-	Kind AppResultKind `json:"kind"`
+type Result struct {
+	Kind ResultKind `json:"kind"`
 	// Outcome is what a diagnosed result recommends — one of the capability's Outcomes. Empty for
 	// every other kind.
 	Outcome string `json:"outcome,omitempty"`
@@ -294,29 +298,29 @@ type AppRequestResult struct {
 	Note string `json:"note,omitempty"`
 }
 
-// MaxAppEvidenceLen bounds a result's evidence.
-const MaxAppEvidenceLen = 64 << 10
+// MaxEvidenceLen bounds a result's evidence.
+const MaxEvidenceLen = 64 << 10
 
 // Validate checks a result against the capability it answers. capability nil checks the shape only.
-func (r AppRequestResult) Validate(capability *AppCapability) error {
+func (r Result) Validate(capability *Capability) error {
 	if !r.Kind.valid() {
 		return fmt.Errorf("unknown result kind %q", r.Kind)
 	}
-	if r.Kind == AppResultDiagnosed {
+	if r.Kind == ResultDiagnosed {
 		if r.Outcome == "" {
 			return errors.New("a diagnosed result needs the outcome it recommends")
 		}
 	} else if r.Outcome != "" {
 		return fmt.Errorf("only a diagnosed result carries an outcome, not %s", r.Kind)
 	}
-	if (r.Kind == AppResultNeedsHuman || r.Kind == AppResultRejected) && strings.TrimSpace(r.Note) == "" {
+	if (r.Kind == ResultNeedsHuman || r.Kind == ResultRejected) && strings.TrimSpace(r.Note) == "" {
 		return fmt.Errorf("a %s result needs a note saying why", r.Kind)
 	}
 	if err := validResource(r.Resource); err != nil {
 		return err
 	}
-	if len(r.Evidence) > MaxAppEvidenceLen {
-		return fmt.Errorf("evidence is at most %d KB", MaxAppEvidenceLen>>10)
+	if len(r.Evidence) > MaxEvidenceLen {
+		return fmt.Errorf("evidence is at most %d KB", MaxEvidenceLen>>10)
 	}
 	if len(r.Evidence) > 0 && !json.Valid(r.Evidence) {
 		return errors.New("evidence must be JSON")
@@ -324,7 +328,7 @@ func (r AppRequestResult) Validate(capability *AppCapability) error {
 	if capability == nil {
 		return nil
 	}
-	allowed := r.Kind == AppResultRejected // always allowed
+	allowed := r.Kind == ResultRejected // always allowed
 	for _, k := range capability.ResultKinds {
 		if k == r.Kind {
 			allowed = true
@@ -333,7 +337,7 @@ func (r AppRequestResult) Validate(capability *AppCapability) error {
 	if !allowed {
 		return fmt.Errorf("capability %s doesn't answer %s", capability.Key, r.Kind)
 	}
-	if r.Kind == AppResultDiagnosed {
+	if r.Kind == ResultDiagnosed {
 		for _, o := range capability.Outcomes {
 			if o == r.Outcome {
 				return nil
