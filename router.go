@@ -255,7 +255,7 @@ func (r *Router) Serve(cfg ServeConfig) error {
 		// The slot is taken inside the goroutine, not here: NATS runs this callback serially, so
 		// blocking it would leave later commands unstamped in the client buffer.
 		received := time.Now()
-		logReceived("command received", "command", cmd.CommandKey, "ticket_id", cmd.TicketID, "resource_id", cmd.ResourceID)
+		logReceived("command received", "command", cmd.CommandKey, "resource_id", cmd.ResourceID)
 
 		go func() {
 			sem <- struct{}{}

@@ -19,7 +19,7 @@ type Dispatcher interface {
 	Entry(ctx context.Context, orgID, workerID uuid.UUID, stepType, key string) (*hxdna.ContractEntry, error)
 	// Send sends cmd to the worker and waits up to timeout for its HxResult, returning the result's
 	// Data as an object. A worker that answers Success false is an error with its message.
-	// run is the run the command belongs to (an app may read run.Ext, e.g. to set cmd.TicketID).
+	// run is the run the command belongs to (an app may read run.Ext, e.g. to pick the worker).
 	Send(ctx context.Context, run *Run, workerID uuid.UUID, cmd hxdna.HxCommand, timeout time.Duration) (map[string]any, error)
 }
 

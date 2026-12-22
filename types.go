@@ -18,7 +18,6 @@ const RequestIDHeader = "X-Request-ID"
 type HxCommand struct {
 	CommandKey string            `json:"command_key"`
 	RequestID  string            `json:"request_id"`
-	TicketID   string            `json:"ticket_id"`
 	ResourceID string            `json:"resource_id"`
 	Params     map[string]string `json:"params,omitempty"`
 	// ResourceContext carries optional pre-command enrichment data (e.g. a CMDB/topology
