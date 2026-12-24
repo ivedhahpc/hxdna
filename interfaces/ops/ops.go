@@ -54,121 +54,6 @@ type Contract struct {
 	// an observability backend), so unlike EnrichCommandKey it should NOT be Kind == "ask".
 	// Empty for a worker with no metrics push.
 	MetricsCommandKey string `json:"metrics_command_key,omitempty"`
-	// Identify is how this worker answers Console's first-touch question, "what do you know as
-	// gpu-17?": the records it holds for a name, and the keys Console matches them on. nil for
-	// a worker that holds no records of its own. See IdentifyEntry.
-	Identify *IdentifyEntry `json:"identify,omitempty"`
-}
-
-// IdentifyEntry declares the worker's identify command and the keys its records carry.
-//
-// Console sends CommandKey as an HxCommand whose ResourceID is the name it was given (a
-// hostname from a ticket, an IP from an alert…). The worker answers with an IdentifyResult:
-// every record in System that the name could mean, each with its keys. Console never asks the
-// worker how strong a key is per answer: Keys says it once, here.
-type IdentifyEntry struct {
-	// CommandKey is the command Console sends; it must be one of the manifest's Commands.
-	CommandKey string `json:"command_key"`
-	// System names the system the records come from, e.g. "netbox", "bmc", "prometheus". A
-	// record is known to Console as System + IdentifyRecord.LocalID.
-	System string `json:"system"`
-	// Keys lists every key scheme the worker reports, and whether each is strong.
-	Keys []KeyScheme `json:"keys"`
-}
-
-// KeyScheme is one kind of key a worker's records carry.
-type KeyScheme struct {
-	// Scheme names the key: "serial", "mac", "hostname", "ip", "order_number"… Two records
-	// match only on the same scheme and value.
-	Scheme string `json:"scheme"`
-	// Strong: a match on this key alone is proof two records are the same thing, so Console
-	// links them by itself (a serial number, a MAC). Weak keys (a hostname, an IP) get reused,
-	// so a match on one only suggests a link until a person confirms it. The worker decides:
-	// it knows its own system, and Console never needs to know what a server or an order is.
-	Strong bool `json:"strong"`
-	// Description says what the key is, for the person confirming a link.
-	Description string `json:"description,omitempty"`
-}
-
-// IdentifyResult is the Data of an identify command's HxResult.
-type IdentifyResult struct {
-	// Records: every record the name could mean. Empty when the worker knows nothing by it.
-	Records []IdentifyRecord `json:"records"`
-}
-
-// IdentifyRecord is one record in the worker's system: only how to find it, and its keys.
-// No business fields: those stay in the system that owns them.
-type IdentifyRecord struct {
-	// LocalID is the record's own ID in its system (NetBox device 812 → "812").
-	LocalID string `json:"local_id"`
-	// Kind is the record's kind as a plain label ("server", "vm", "order"), never interpreted.
-	Kind string `json:"kind,omitempty"`
-	// URL opens the record in its own system, for a person. Optional.
-	URL string `json:"url,omitempty"`
-	// Keys are the record's matching keys. Every Scheme must be one IdentifyEntry.Keys declares.
-	Keys []Key `json:"keys"`
-}
-
-// Key is one matching key of a record.
-type Key struct {
-	Scheme string `json:"scheme"`
-	Value  string `json:"value"`
-}
-
-// Validate checks the entry is usable: a command, a system, and named, unique key schemes.
-func (e IdentifyEntry) Validate() error {
-	if e.CommandKey == "" {
-		return errors.New("identify: command_key is required")
-	}
-	if e.System == "" {
-		return errors.New("identify: system is required")
-	}
-	if len(e.Keys) == 0 {
-		return errors.New("identify: at least one key scheme is required")
-	}
-	seen := map[string]bool{}
-	for _, k := range e.Keys {
-		if k.Scheme == "" {
-			return errors.New("identify: a key scheme has no name")
-		}
-		if seen[k.Scheme] {
-			return fmt.Errorf("identify: key scheme %q is declared twice", k.Scheme)
-		}
-		seen[k.Scheme] = true
-	}
-	return nil
-}
-
-// Strong reports whether scheme is declared, and whether it is strong.
-func (e IdentifyEntry) Strong(scheme string) (strong, declared bool) {
-	for _, k := range e.Keys {
-		if k.Scheme == scheme {
-			return k.Strong, true
-		}
-	}
-	return false, false
-}
-
-// CheckResult checks a worker's answer against the entry: every record has a LocalID and keys,
-// and every key's scheme is declared and has a value.
-func (e IdentifyEntry) CheckResult(r IdentifyResult) error {
-	for i, rec := range r.Records {
-		if rec.LocalID == "" {
-			return fmt.Errorf("identify: record %d has no local_id", i)
-		}
-		if len(rec.Keys) == 0 {
-			return fmt.Errorf("identify: record %s has no keys", rec.LocalID)
-		}
-		for _, k := range rec.Keys {
-			if _, ok := e.Strong(k.Scheme); !ok {
-				return fmt.Errorf("identify: record %s has key scheme %q, which the manifest doesn't declare", rec.LocalID, k.Scheme)
-			}
-			if k.Value == "" {
-				return fmt.Errorf("identify: record %s has an empty %s", rec.LocalID, k.Scheme)
-			}
-		}
-	}
-	return nil
 }
 
 // TriageEntry is one triage command: an action, plus the outcomes it can return.
@@ -199,11 +84,6 @@ type LookupEntry struct {
 func Set(m *worker.Manifest, c Contract) error {
 	if c.Alerts != nil {
 		if err := c.Alerts.Validate(); err != nil {
-			return fmt.Errorf("ops: %w", err)
-		}
-	}
-	if c.Identify != nil {
-		if err := c.Identify.Validate(); err != nil {
 			return fmt.Errorf("ops: %w", err)
 		}
 	}
