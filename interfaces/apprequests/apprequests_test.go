@@ -98,16 +98,23 @@ func TestAppRequestAndUpdateValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Request){
-		"no id":      func(r *Request) { r.RequestID = " " },
-		"no org":     func(r *Request) { r.OrganizationID = "" },
-		"bad cap":    func(r *Request) { r.Capability = "../x" },
-		"no replyby": func(r *Request) { r.ReplyBy = time.Time{} },
+		"no id":           func(r *Request) { r.RequestID = " " },
+		"no org":          func(r *Request) { r.OrganizationID = "" },
+		"bad cap":         func(r *Request) { r.Capability = "../x" },
+		"no replyby":      func(r *Request) { r.ReplyBy = time.Time{} },
+		"bad resource id": func(r *Request) { r.Resource, r.ResourceID = "gpu-17", "r-7f3a" },
+		"id, no resource": func(r *Request) { r.ResourceID = "7f3a0000-0000-4000-8000-000000000001" },
 	} {
 		c := r
 		change(&c)
 		if err := c.Validate(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	withID := r
+	withID.Resource, withID.ResourceID = "gpu-17", "7f3a0000-0000-4000-8000-000000000001"
+	if err := withID.Validate(); err != nil {
+		t.Errorf("a resource with its ID refused: %v", err)
 	}
 	if (Update{Text: "rebuild scheduled"}).Validate() != nil {
 		t.Error("good update refused")

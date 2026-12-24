@@ -236,6 +236,11 @@ type Request struct {
 	// knows it (v1.28+): from its ticket rule, or the playbook run that asked. Empty when the console
 	// doesn't know: the app names it from the ticket, and says so in its result (Resource).
 	Resource string `json:"resource,omitempty"`
+	// ResourceID is the console's ID for Resource (v1.1.0): the same ID every time the console means
+	// this thing, in every app and for as long as it exists, while names change and differ between
+	// systems. Keep it next to your own name for the thing, and use it when telling the console about
+	// it. Empty when the console hasn't settled which thing Resource is.
+	ResourceID string `json:"resource_id,omitempty"`
 	// Inputs are values an Ask an app playbook step sends, for the inputs the capability declares.
 	// Triage by app sends none: the ticket (Context.Ticket) and Resource are the whole request.
 	Inputs  map[string]string `json:"inputs,omitempty"`
@@ -256,9 +261,16 @@ func (r Request) Validate() error {
 		return fmt.Errorf("capability %q is not a capability key", r.Capability)
 	case r.ReplyBy.IsZero():
 		return errors.New("reply_by is required")
+	case r.ResourceID != "" && !uuidRe.MatchString(r.ResourceID):
+		return fmt.Errorf("resource_id %q is not a UUID", r.ResourceID)
+	case r.ResourceID != "" && strings.TrimSpace(r.Resource) == "":
+		return errors.New("resource_id needs the resource it names")
 	}
 	return validResource(r.Resource)
 }
+
+// uuidRe matches a UUID in its usual form, as the console writes them.
+var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Update is a progress note from the app (POST /console/work-requests/{id}/updates). The console
 // posts it on the ticket.
